@@ -56,7 +56,7 @@ test('browser uploads an animated GIF and previews the unprocessed original', as
   expect(original.headers()['content-type']).toBe('image/gif');
   expect(await original.body()).toEqual(gif);
   await page.goto(`/gallery?folderId=${folderId}`);
-  const choice = page.getByRole('button', { name: '查看图片', exact: true });
+  const choice = page.getByRole('button', { name: '查看 animated-upload.gif', exact: true });
   await expect
     .poll(() =>
       choice.locator('img').evaluate((element) => (element as HTMLImageElement).naturalWidth),

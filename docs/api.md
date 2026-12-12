@@ -178,11 +178,11 @@ console.log(image.logicalUrl); // 站内地址，私有资源可能带短期 sig
 
 `PUT /admin/settings` 需提交 `title`、`description` 和 `allowedOrigins`。可选字段：
 
-| 字段                     | 规则                                                                     |
-| ------------------------ | ------------------------------------------------------------------------ |
-| `logoUrl`                | HTTP(S) 图片地址，最多 2048 字符；空字符串恢复默认图标                   |
-| `homeBackgroundUrl`      | HTTP(S) 图片地址，最多 2048 字符；空字符串使用默认底色，不自动选图库图片 |
-| `originWhitelistEnabled` | 默认 `false`，是否启用跨域来源白名单                                     |
+| 字段                     | 规则                                                               |
+| ------------------------ | ------------------------------------------------------------------ |
+| `logoUrl`                | HTTP(S) 图片地址，最多 2048 字符；空字符串恢复默认图标             |
+| `homeBackgroundUrl`      | HTTP(S) 图片地址，最多 2048 字符；留空或加载失败时使用内置海边插画 |
+| `originWhitelistEnabled` | 默认 `false`，是否启用跨域来源白名单                               |
 
 可选字段省略时保留当前值。`allowedOrigins` 最多 20 项，每项为规范 HTTP(S) 来源，不含路径或尾斜杠。公共设置仅返回 `title`、`description`、`logoUrl` 和 `homeBackgroundUrl`。
 

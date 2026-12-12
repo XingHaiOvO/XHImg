@@ -913,7 +913,7 @@ function SiteSettings() {
               onChange={(e) => setDraft({ ...draft, description: e.target.value })}
             />
           </Field>
-          <Field label="首页背景图片" hint="填写 HTTP(S) 图片地址，留空使用默认底色。">
+          <Field label="首页背景图片" hint="填写 HTTP(S) 图片地址，留空使用内置海边插画。">
             <input
               type="url"
               maxLength={2048}
@@ -930,7 +930,7 @@ function SiteSettings() {
                 onError={() => setPreviewError(true)}
               />
             ) : (
-              <div className="settings-background-placeholder">使用默认底色</div>
+              <div className="settings-background-placeholder">使用内置海边插画</div>
             )}
             <Button type="button" variant="secondary" onClick={() => setGalleryOpen(true)}>
               从图库选择

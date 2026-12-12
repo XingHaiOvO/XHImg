@@ -6,7 +6,7 @@ async function loginInteractions(page: import('@playwright/test').Page) {
   const state = JSON.parse(await readFile('.cache/e2e-session.json', 'utf8'));
   await page.context().addCookies(state.cookies);
   await page.goto('/admin');
-  await expect(page.getByRole('heading', { name: '一切，井然有序。' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '概览', exact: true })).toBeVisible();
 }
 
 test('install, login, folder upload, public gallery, random service, private transition and trash', async ({
@@ -26,7 +26,7 @@ test('install, login, folder upload, public gallery, random service, private tra
   await page.getByLabel('管理员用户名').fill('owner');
   await page.getByLabel('密码', { exact: true }).fill('browser-test-password-123');
   await page.getByRole('button', { name: '登录工作台' }).click();
-  await expect(page.getByRole('heading', { name: '一切，井然有序。' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '概览', exact: true })).toBeVisible();
   await page.context().storageState({ path: '.cache/e2e-session.json' });
   await page.getByRole('link', { name: '资源文件夹', exact: true }).click();
   await page.getByRole('button', { name: '新建文件夹' }).click();
@@ -37,13 +37,14 @@ test('install, login, folder upload, public gallery, random service, private tra
   await expect(dialog).not.toBeVisible();
   await page.getByRole('button', { name: /旅行/ }).click();
   await page.getByRole('button', { name: '上传图片', exact: true }).first().click();
-  await dialog.getByLabel('图片自身权限').selectOption('public');
+  await dialog.getByRole('button', { name: '修改', exact: true }).click();
+  await dialog.getByRole('combobox', { name: '图片自身权限' }).selectOption('public');
   await dialog.getByLabel('选择上传图片').setInputFiles(resolve('.cache/e2e-image.png'));
   await expect(dialog.getByText('上传成功', { exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: '关闭', exact: true }).click();
   await expect(page.getByText('e2e-image.png', { exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'API', exact: true }).click();
-  await page.getByRole('link', { name: '配置随机图服务' }).click();
+  await page.getByRole('link', { name: '去配置' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await dialog.getByLabel('服务名称').fill('旅行随机图');
   await dialog.getByLabel('访问策略').selectOption('public');
@@ -169,8 +170,9 @@ test('install, login, folder upload, public gallery, random service, private tra
   await page.getByRole('tab', { name: '图片', exact: true }).click();
   await page.getByLabel('选择 e2e-image.png').check();
   await page.getByRole('button', { name: '移入回收站' }).click();
+  await dialog.getByRole('button', { name: '确认执行' }).click();
   await expect(page.getByText('留一点空间，给新的图片。')).toBeVisible();
-  await page.getByRole('link', { name: '回收站', exact: true }).click();
+  await page.getByRole('link', { name: /^回收站( \d+)?$/ }).click();
   await expect(page.getByText('e2e-image.png', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '恢复', exact: true }).click();
   await expect(page.getByText('回收站是空的。')).toBeVisible();
@@ -224,7 +226,7 @@ test('scoped multi-resource key form, site settings and dark theme work in the b
   await expect(page.locator('body')).not.toContainText(/xh_[a-f0-9]{64}/);
   await page.getByRole('button', { name: '站点设置', exact: true }).click();
   await page.getByLabel('站点名称').fill('XHImg 测试');
-  await page.getByRole('button', { name: '保存站点设置' }).click();
+  await page.locator('#site-settings').getByRole('button', { name: '保存站点设置' }).click();
   await expect(page.getByRole('link', { name: 'XHImg 测试 首页' })).toBeVisible();
   await expect(page).toHaveTitle(/XHImg 测试/);
   await page.getByRole('button', { name: '主题：跟随系统' }).click();
@@ -926,9 +928,8 @@ test('S3 images load directly with valid signatures, copy both addresses and rec
   await dialog.getByLabel('Bucket', { exact: true }).fill(config.bucket);
   await dialog.getByLabel('Access Key', { exact: true }).fill(config.accessKeyId);
   await dialog.getByLabel('Secret Key', { exact: true }).fill(config.secretAccessKey);
-  const reloaded = page.waitForEvent('load');
   await dialog.getByRole('button', { name: '保存存储', exact: true }).click();
-  await reloaded;
+  await dialog.getByRole('button', { name: '刷新查看' }).click();
   await expect(page.getByRole('heading', { name: 'S3 直链夹具', exact: true })).toBeVisible();
   const csrf = (await (await page.request.get('/api/v1/auth/me')).json()).csrf;
   const headers = { origin: 'http://127.0.0.1:9522', 'x-csrf-token': csrf };
@@ -1008,7 +1009,7 @@ test('S3 images load directly with valid signatures, copy both addresses and rec
   await page.screenshot({ path: 'test-results/s3-gallery-dark.png', fullPage: true });
   const visitor = await browser.newContext();
   const publicPage = await visitor.newPage();
-  await publicPage.goto(`/gallery?folder=${folder.id}`);
+  await publicPage.goto(`/gallery?folderId=${folder.id}`);
   await expect
     .poll(() =>
       publicPage
@@ -1090,7 +1091,7 @@ test('cross-origin access is open by default and the administrator explicitly en
     await page.goto('/admin/settings?tab=site');
     const toggle = page.getByLabel('启用跨域来源白名单', { exact: true });
     const origins = page.getByLabel('允许跨域的来源', { exact: true });
-    const save = page.getByRole('button', { name: '保存站点设置', exact: true });
+    const save = page.locator('#site-settings').getByRole('button', { name: '保存站点设置' });
     await expect(toggle).not.toBeChecked();
     await expect(origins).toBeDisabled();
     await toggle.check();

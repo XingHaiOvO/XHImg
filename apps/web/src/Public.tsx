@@ -8,55 +8,67 @@ import {
   Search,
   RefreshCw,
   Code2,
-  FolderOpen,
+  BookOpen,
+  Check,
+  Maximize2,
   ImageOff,
-  Aperture,
   Pause,
   Play,
 } from 'lucide-react';
-import { api, useData, useNotice, copy, absolute, bytes } from './api';
+import { api, useData, useNotice, copy, absolute } from './api';
 import { Pagination, Button, Busy, Modal } from './components/ui';
 import type { ImageInfo } from '../../../packages/shared/src/index';
-import { useImageSource } from './image-links';
+import { GalleryViewer, VideoPreview, MediaDetails } from './GalleryViewer';
+import { useThumbnailSource, useImageSource } from './image-links';
 import { useSiteSettings } from './site-settings';
 import { animateEntrance } from './motion';
 
-function useThumbnailSource(image: Partial<ImageInfo>, retryUnavailable = true) {
-  const link = useImageSource(image, true);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const [loaded, setLoaded] = useState(false);
-  const pending = !!image.thumbnailState && image.thumbnailState !== 'ready';
-  useEffect(() => {
-    setFailed(false);
-    setAttempt(0);
-    setLoaded(false);
-  }, [image.thumbnailUrl, image.thumbnailState]);
-  useEffect(() => {
-    if (retryUnavailable && !link.direct && !loaded && (pending || failed) && attempt < 6) {
-      const timer = setTimeout(() => {
-        setFailed(false);
-        setAttempt((n) => n + 1);
-      }, 2000);
-      return () => clearTimeout(timer);
-    }
-  }, [loaded, pending, failed, attempt, link.direct, retryUnavailable]);
-  return {
-    source:
-      link.source +
-      (!link.direct && attempt
-        ? `${link.source.includes('?') ? '&' : '?'}previewRetry=${attempt}`
-        : ''),
-    unavailable: link.failed || (!link.direct && failed) || (pending && attempt === 0),
-    failed: link.failed || (failed && attempt >= 6),
-    canRetry: link.failed,
-    retry: link.retry,
-    onLoad: () => setLoaded(true),
-    onError: () => {
-      if (link.direct) link.onError();
-      else setFailed(true);
-    },
-  };
+type PublicService = {
+  id: string;
+  name: string;
+  description: string;
+  url: string;
+  mediaType: 'image' | 'video' | 'mixed';
+};
+
+function CopyButton({
+  value,
+  label,
+  children,
+  success,
+  className,
+}: {
+  value: string;
+  label: string;
+  children?: React.ReactNode;
+  success: string;
+  className: string;
+}) {
+  const notice = useNotice();
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return (
+    <button
+      className={className}
+      aria-label={label}
+      title={children ? value : label}
+      onClick={async () => {
+        try {
+          await copy(value);
+          setCopied(true);
+          clearTimeout(timer.current);
+          timer.current = setTimeout(() => setCopied(false), 1500);
+          notice(success);
+        } catch {
+          notice('复制失败，请手动复制', true);
+        }
+      }}
+    >
+      {children}
+      <span>{copied ? <Check size={16} /> : <Copy size={16} />}</span>
+    </button>
+  );
 }
 
 export function Thumbnail({
@@ -76,7 +88,7 @@ export function Thumbnail({
   const video = image.format === 'mp4';
   return (
     <button
-      className="image-thumb"
+      className={previewHint ? 'image-thumb tile' : 'image-thumb'}
       aria-label={actionLabel ?? `查看 ${image.name ?? '图片'}`}
       aria-disabled={disabled || undefined}
       onClick={() => {
@@ -85,9 +97,11 @@ export function Thumbnail({
         else onClick?.();
       }}
       style={
-        image.width && image.height
+        !previewHint && image.width && image.height
           ? { aspectRatio: `${image.width}/${image.height}` }
-          : { aspectRatio: '4/3' }
+          : previewHint
+            ? undefined
+            : { aspectRatio: '4/3' }
       }
     >
       {thumbnail.unavailable ? (
@@ -113,36 +127,16 @@ export function Thumbnail({
       )}
       {previewHint && !thumbnail.unavailable && (
         <span className="thumbnail-preview-hint" aria-hidden="true">
-          {video ? '播放视频' : '查看大图'}
+          <span>{image.name}</span>
+          <span>
+            {video ? '播放视频' : '查看大图'}
+            <Maximize2 size={16} />
+          </span>
         </span>
       )}
     </button>
   );
 }
-function VideoPreview({ source, image }: { source: string; image: Partial<ImageInfo> }) {
-  const [failed, setFailed] = useState(false);
-  if (failed)
-    return (
-      <div className="empty" role="alert">
-        <p>视频加载失败</p>
-        <Button variant="secondary" onClick={() => setFailed(false)}>
-          重试播放
-        </Button>
-      </div>
-    );
-  return (
-    <video
-      src={source}
-      poster={image.thumbnailState === 'ready' ? image.thumbnailUrl : undefined}
-      controls
-      playsInline
-      preload="metadata"
-      aria-label={image.name ?? '视频预览'}
-      onError={() => setFailed(true)}
-    />
-  );
-}
-
 export function Preview({
   image,
   close,
@@ -152,7 +146,6 @@ export function Preview({
   close: () => void;
   extra?: React.ReactNode;
 }) {
-  const notice = useNotice();
   const link = useImageSource(image ?? {});
   const video = image?.format === 'mp4';
   return (
@@ -188,60 +181,7 @@ export function Preview({
               />
             )}
           </div>
-          <div className="image-facts">
-            <span>
-              {image.width} × {image.height}
-            </span>
-            <span>{image.format?.toUpperCase()}</span>
-            <span>{bytes(image.size ?? 0)}</span>
-          </div>
-          {image.description && <p>{image.description}</p>}
-          {image.tags?.length > 0 && (
-            <div className="tags">
-              {image.tags.map((t: string) => (
-                <span key={t}>{t}</span>
-              ))}
-            </div>
-          )}
-          <div className="button-row">
-            <Button
-              variant="secondary"
-              disabled={!!image.urlExpiresAt && image.urlExpiresAt <= Date.now()}
-              onClick={() =>
-                void copy(absolute(image.url ?? `/i/${image.id}`))
-                  .then(() => notice(video ? '视频地址已复制' : '图片地址已复制'))
-                  .catch(() => notice('复制失败，请手动复制', true))
-              }
-            >
-              <Copy size={16} />
-              {link.direct ? '复制 S3 临时地址' : '复制直链'}
-            </Button>
-            {link.direct && (
-              <Button
-                variant="secondary"
-                onClick={() =>
-                  void copy(absolute(link.logical))
-                    .then(() => notice('站内地址已复制'))
-                    .catch(() => notice('复制失败，请手动复制', true))
-                }
-              >
-                复制站内地址
-              </Button>
-            )}
-            <Button asChild variant="ghost">
-              <a href={link.source} target="_blank" rel="noreferrer">
-                {video ? '打开视频' : '打开原图'} <ArrowUpRight size={15} />
-              </a>
-            </Button>
-          </div>
-          {link.direct && (
-            <p className="muted">
-              {image.urlExpiresAt && image.urlExpiresAt <= Date.now()
-                ? 'S3 临时地址已过期，当前通过站内地址重新加载。'
-                : 'S3 临时地址最长有效 5 分钟。'}{' '}
-              长期引用请复制站内地址。
-            </p>
-          )}
+          <MediaDetails image={image} link={link} />
           {extra}
         </>
       )}
@@ -353,7 +293,14 @@ function ServiceImage({
   }, [video, incoming, thumbnail.failed, frame, onFailure]);
   useLayoutEffect(() => {
     if (!incoming || !ready || !layer.current) return;
-    const animation = animateEntrance(layer.current, [{ opacity: 0 }, { opacity: 1 }], 240);
+    const animation = animateEntrance(
+      layer.current,
+      [
+        { opacity: 0, scale: 1.055 },
+        { opacity: 1, scale: 1 },
+      ],
+      320,
+    );
     if (!animation) {
       onReady(frame);
       return;
@@ -403,9 +350,8 @@ function ServiceImage({
   );
 }
 
-function ServiceCard({ service }: { service: any }) {
-  const notice = useNotice(),
-    [current, setCurrent] = useState<ServiceFrame>(),
+function ServiceCard({ service, round }: { service: PublicService; round: number }) {
+  const [current, setCurrent] = useState<ServiceFrame>(),
     [incoming, setIncoming] = useState<ServiceFrame>(),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
@@ -439,8 +385,6 @@ function ServiceCard({ service }: { service: any }) {
   }, [url]);
   useEffect(() => {
     let disposed = false;
-    setCurrent(undefined);
-    setIncoming(undefined);
     queueMicrotask(() => {
       if (!disposed) void refresh();
     });
@@ -450,7 +394,7 @@ function ServiceCard({ service }: { service: any }) {
       request.current?.abort();
       request.current = undefined;
     };
-  }, [refresh]);
+  }, [refresh, round]);
   const onReady = useCallback((frame: ServiceFrame) => {
     if (frame.revision !== previewRevision.current) return;
     setCurrent(frame);
@@ -463,8 +407,6 @@ function ServiceCard({ service }: { service: any }) {
       frame.image.format === 'mp4' ? '视频加载失败，请刷新重试' : '预览图片加载失败，请刷新重试',
     );
   }, []);
-  const kind =
-    service.kind === 'global' ? '全站图片' : service.kind === 'folder' ? '文件夹服务' : '精选来源';
   const mediaLabel =
     service.mediaType === 'video' ? '视频' : service.mediaType === 'mixed' ? '媒体' : '图片';
   return (
@@ -501,7 +443,6 @@ function ServiceCard({ service }: { service: any }) {
             {busy ? `正在选择${mediaLabel}…` : error || `暂无可用${mediaLabel}`}
           </span>
         )}
-        <h3 className="service-name">{service.name}</h3>
         <button
           className="refresh-button"
           aria-label={`刷新 ${service.name} 预览`}
@@ -512,127 +453,89 @@ function ServiceCard({ service }: { service: any }) {
         </button>
       </div>
       <div className="service-card-content">
-        <div className="endpoint">
-          <code title={absolute(service.url)}>{service.url}</code>
-          <button
-            className="icon-button"
-            aria-label={`复制 ${service.name} API 地址`}
-            onClick={() =>
-              void copy(absolute(service.url))
-                .then(() => notice('API 地址已复制'))
-                .catch(() => notice('复制失败', true))
-            }
-          >
-            <Copy size={16} />
-          </button>
-        </div>
-        <p>{service.description || '一个随时可用的图片资源入口。'}</p>
-        <div className="service-kind">
-          <FolderOpen size={12} />
-          {kind}
-        </div>
-        <div className="service-card-footer">
-          <span>
-            <RefreshCw size={12} />
-            点击封面刷新预览
-          </span>
+        <div className="service-title">
+          <h3>{service.name}</h3>
           <Link to={`/docs?endpoint=${encodeURIComponent(service.url)}`}>
-            接口文档 <ArrowUpRight size={13} />
+            接口文档 <ArrowUpRight size={16} />
           </Link>
         </div>
+        <p>{service.description || `从公开资源中随机获取${mediaLabel}。`}</p>
+        <CopyButton
+          className="service-endpoint"
+          label={`复制 ${service.name} API 地址`}
+          value={absolute(service.url)}
+          success="API 地址已复制"
+        >
+          <b>GET</b>
+          <code>{service.url}</code>
+        </CopyButton>
       </div>
     </article>
   );
 }
-function ServiceGrid({ services }: { services: any[] }) {
-  const grid = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const visible = Array.from(grid.current!.querySelectorAll<HTMLElement>('.service-card'))
-      .filter((card) => {
-        const bounds = card.getBoundingClientRect();
-        return bounds.top < innerHeight && bounds.bottom > 0;
-      })
-      .slice(0, 6);
-    const animations = visible.map((card, index) =>
-      animateEntrance(
-        card,
-        [
-          { opacity: 0, transform: 'translateY(12px)' },
-          { opacity: 1, transform: 'none' },
-        ],
-        240,
-        index * 35,
-      ),
-    );
-    return () => animations.forEach((animation) => animation?.cancel());
-  }, []);
-  return (
-    <div ref={grid} className="service-grid">
-      {services.map((service) => (
-        <ServiceCard key={service.id} service={service} />
-      ))}
-    </div>
-  );
-}
-
 export function Home() {
-  const { data, error, loading } = useData('public/services');
+  const { data, error, loading } = useData<{ items: PublicService[] }>('public/services');
   const site = useSiteSettings();
-  const [backgroundFailed, setBackgroundFailed] = useState(false);
-  const [logoFailed, setLogoFailed] = useState(false);
-  useEffect(() => setLogoFailed(false), [site?.logoUrl]);
-  const backgroundUrl = site?.homeBackgroundUrl;
-  useEffect(() => setBackgroundFailed(false), [backgroundUrl]);
+  const [round, setRound] = useState(0);
+  const [failed, setFailed] = useState<string[]>([]);
+  const background =
+    site?.homeBackgroundUrl && !failed.includes(site.homeBackgroundUrl)
+      ? site.homeBackgroundUrl
+      : '/coast.webp';
+  const customTitle = site?.title && site.title !== 'XHImg' ? site.title : '';
+  const slogan = '一次整理，随处调用。';
+  const description =
+    site?.description && (customTitle || site.description !== slogan)
+      ? site.description
+      : '浏览公开图库，用一行代码为你的网站接入随机图片。';
+  const services = data?.items ?? [];
   return (
     <main className="home-page">
       <section className="home-banner" aria-labelledby="home-title">
-        {backgroundUrl && !backgroundFailed && (
+        {!failed.includes(background) && (
           <img
-            key={backgroundUrl}
+            key={background}
             className="home-banner-image"
-            src={backgroundUrl}
+            src={background}
             alt=""
             fetchPriority="high"
-            onLoad={(event) => {
-              event.currentTarget.dataset.loaded = 'true';
-            }}
-            onError={() => setBackgroundFailed(true)}
+            onLoad={(e) => (e.currentTarget.dataset.loaded = 'true')}
+            onError={() => setFailed((old) => [...old, background])}
           />
         )}
-        <div className="home-banner-content">
-          <div className="home-identity">
-            <span className="home-logo">
-              {site?.logoUrl && !logoFailed ? (
-                <img src={site.logoUrl} alt="" onError={() => setLogoFailed(true)} />
-              ) : (
-                <Aperture size={37} strokeWidth={1.5} />
-              )}
-            </span>
-            <h1 id="home-title">{site?.title ?? 'XHImg'}</h1>
-          </div>
-          <div className="home-copy">
-            {site?.description && <p className="home-description">{site.description}</p>}
-          </div>
+        <div className="wrap home-banner-content">
+          <h1 id="home-title" className="home-identity">
+            {customTitle || (
+              <>
+                一次整理，<span>随处调用。</span>
+              </>
+            )}
+          </h1>
+          <p>{description}</p>
           <div className="home-links">
-            <Button asChild>
-              <Link to="/gallery">
-                <Images size={16} />
-                图库预览
-              </Link>
-            </Button>
-            <Button asChild variant="secondary">
-              <Link to="/docs">
-                <Code2 size={16} />
-                API 文档
-              </Link>
-            </Button>
+            <Link className="btn primary" to="/gallery">
+              <Images size={19} />
+              图库预览
+            </Link>
+            <Link className="btn" to="/docs">
+              <Code2 size={19} />
+              API 文档
+            </Link>
           </div>
         </div>
       </section>
-      <section id="services" className="home-services" aria-labelledby="services-title">
-        <div className="home-services-heading">
+      <section className="wrap home-services" aria-labelledby="services-title">
+        <div className="heading">
           <h2 id="services-title">随机图片 API</h2>
-          <span>{loading ? '正在加载服务' : `${data?.items.length ?? 0} 个公开服务`}</span>
+          <span className="count">
+            {loading ? '正在加载服务' : `${services.length} 个公开服务`}
+          </span>
+          {services.length > 0 && (
+            <button className="refresh-all" onClick={() => setRound((value) => value + 1)}>
+              <Shuffle key={round} size={16} />
+              换一组
+            </button>
+          )}
         </div>
         {loading ? (
           <Busy />
@@ -640,12 +543,16 @@ export function Home() {
           <div role="alert" className="empty">
             {error}
           </div>
-        ) : data?.items.length ? (
-          <ServiceGrid services={data.items} />
+        ) : services.length ? (
+          <div className="service-grid">
+            {services.map((service) => (
+              <ServiceCard key={service.id} service={service} round={round} />
+            ))}
+          </div>
         ) : (
           <div className="empty bordered">
             <Shuffle size={32} />
-            <h3>图片服务，即将在这里就绪。</h3>
+            <h3>暂无公开服务</h3>
             <p>管理员启用公开随机图服务后，会自动展示在这里。</p>
           </div>
         )}
@@ -653,8 +560,9 @@ export function Home() {
     </main>
   );
 }
+
 export function Gallery() {
-  const folders = useData('public/folders');
+  const folders = useData<{ items: { id: string; name: string }[] }>('public/folders');
   const [params, setParams] = useSearchParams();
   const folder = params.get('folderId') ?? '';
   const requestedType = params.get('mediaType');
@@ -665,7 +573,7 @@ export function Gallery() {
   const requestedPage = Number(params.get('page') ?? 1);
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const [search, setSearch] = useState(filter);
-  const [preview, setPreview] = useState<any>();
+  const [preview, setPreview] = useState<number>();
   const searchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
     setSearch(params.get('search') ?? '');
@@ -686,22 +594,22 @@ export function Gallery() {
       { replace: true },
     );
   };
-  const { data, error, loading } = useData(
+  const { data, error, loading } = useData<{ items: ImageInfo[]; total: number }>(
     `public/images?${new URLSearchParams({ folderId: folder, search: filter, sort, page: String(page), ...(mediaType ? { mediaType } : {}) })}`,
   );
   return (
-    <main className="public-main gallery-page">
-      <div className="section-heading">
-        <div>
-          <h1>公开图库</h1>
-          <p className="muted">一些图片，一点灵感。</p>
-        </div>
-        <span className="count">{data?.total ?? 0} 项资源</span>
+    <main className="wrap inner gallery-page">
+      <div className="heading">
+        <h1>公开图库</h1>
+        <span className="count" aria-live="polite">
+          {data?.total ?? 0} 项资源
+        </span>
       </div>
-      <div className="toolbar">
-        <label className="search-input">
+      <div className="filters">
+        <label className="gallery-search">
           <Search size={17} />
           <input
+            type="search"
             aria-label="搜索图片名称或标签"
             placeholder="搜索图片名称或标签"
             value={search}
@@ -724,7 +632,7 @@ export function Gallery() {
           }}
         >
           <option value="">所有文件夹</option>
-          {folders.data?.items.map((f: any) => (
+          {folders.data?.items.map((f) => (
             <option key={f.id} value={f.id}>
               {f.name}
             </option>
@@ -767,20 +675,27 @@ export function Gallery() {
       ) : error ? (
         <p role="alert">{error}</p>
       ) : data?.items.length ? (
-        <div className="masonry">
-          {data.items.map((image: any) => (
-            <article key={image.id} className="gallery-item">
+        <div className="gallery-grid">
+          {data.items.map((image, index) => (
+            <article
+              key={image.id}
+              className="gallery-item"
+              style={{ animationDelay: `${Math.min(index, 6) * 30}ms` }}
+            >
               <Thumbnail
-                image={{ ...image, name: image.description || '图片预览' }}
+                image={image}
                 actionLabel={
                   image.format === 'mp4'
                     ? `播放视频：${image.description || image.name}`
                     : image.description
                       ? `查看图片：${image.description}`
-                      : '查看图片'
+                      : `查看 ${image.name}`
                 }
                 previewHint
-                onClick={() => setPreview(image)}
+                onClick={() => {
+                  clearTimeout(searchTimer.current);
+                  setPreview(index);
+                }}
               />
             </article>
           ))}
@@ -792,21 +707,46 @@ export function Gallery() {
           <p>换个文件夹，或稍后再来看看。</p>
         </div>
       )}
-      {data?.total > 40 && (
+      {(data?.total ?? 0) > 40 && (
         <Pagination
           total={data?.total ?? 0}
           page={page}
           onChange={(next) => updateParams({ page: String(next) })}
         />
       )}
-      <Preview image={preview} close={() => setPreview(undefined)} />
+      {preview !== undefined && data?.items[preview] && (
+        <GalleryViewer
+          items={data.items}
+          initialIndex={preview}
+          folders={folders.data?.items}
+          close={() => {
+            setPreview(undefined);
+            if (search !== filter) updateParams({ search, page: '1' });
+          }}
+        />
+      )}
     </main>
   );
 }
 export function Docs() {
-  const endpoint = new URLSearchParams(location.search).get('endpoint') ?? '/api/v1/random';
-  const safeEndpoint = endpoint.startsWith('/api/v1/') ? endpoint : '/api/v1/random';
+  const [params, setParams] = useSearchParams();
+  const { data } = useData<{ items: PublicService[] }>('public/services');
+  const requested = params.get('endpoint') ?? '';
+  const services = data?.items ?? [];
+  const safeEndpoint = /^\/api\/v1\/(?:random(?:\/[\w-]+)?|folders\/[\w-]+\/random)$/.test(
+    requested,
+  )
+    ? requested
+    : (services[0]?.url ?? '/api/v1/random');
+  const mediaType = services.find((s) => s.url === safeEndpoint)?.mediaType;
+  const videoOnly = mediaType === 'video';
   const bodyRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const selected = bodyRef.current?.querySelector<HTMLElement>('.tabs [aria-pressed="true"]');
+    const tabs = selected?.parentElement;
+    if (!selected || !tabs || tabs.scrollWidth <= tabs.clientWidth) return;
+    tabs.scrollLeft = selected.offsetLeft - (tabs.clientWidth - selected.offsetWidth) / 2;
+  }, [data, safeEndpoint]);
   const [toc, setToc] = useState<{ id: string; title: string }[]>([]);
   const [activeSection, setActiveSection] = useState('');
   useEffect(() => {
@@ -816,7 +756,7 @@ export function Docs() {
     setToc(
       sections.map((section) => ({
         id: section.id,
-        title: section.querySelector('h2')?.textContent ?? '',
+        title: section.querySelector('h1, h2')?.textContent ?? '',
       })),
     );
     setActiveSection(sections[0]?.id ?? '');
@@ -845,8 +785,11 @@ export function Docs() {
       nav.scrollLeft = link.offsetLeft + link.offsetWidth - nav.clientWidth;
   }, [activeSection]);
   return (
-    <div className="public-main docs-layout">
-      <main className="docs-page">
+    <main className="wrap inner docs-page">
+      <aside>
+        <b>
+          <BookOpen size={18} /> API 文档
+        </b>
         <nav className="docs-toc" aria-label="文档目录">
           {toc.map((item) => (
             <a
@@ -859,45 +802,76 @@ export function Docs() {
             </a>
           ))}
         </nav>
-        <div className="docs-body" ref={bodyRef}>
-          <h1>让图片，接入你的作品。</h1>
-          <p className="muted">随机图片、资源列表与授权上传。所有访问都遵循同一套权限规则。</p>
-          <dl className="docs-meta">
-            <div>
-              <dt>Base URL</dt>
-              <dd>
-                <code>{absolute('/api/v1')}</code>
-              </dd>
+      </aside>
+      <div className="docs-body" ref={bodyRef}>
+        <section id="random-images">
+          <h1>随机图片</h1>
+          <p>公开服务无需密钥。选择服务后，复制下方示例即可在网页中引用。</p>
+          {services.length > 0 && (
+            <div className="tabs" role="group" aria-label="选择随机服务">
+              {services.map((service) => (
+                <button
+                  key={service.id}
+                  aria-pressed={service.url === safeEndpoint}
+                  onClick={() => setParams({ endpoint: service.url }, { replace: true })}
+                >
+                  {service.name}
+                </button>
+              ))}
             </div>
-            <div>
-              <dt>Auth</dt>
-              <dd>
-                <code>Authorization: Bearer &lt;API_KEY&gt;</code>
-              </dd>
-            </div>
-            <div>
-              <dt>Response</dt>
-              <dd>
-                <code>image/* · 302 · application/json</code>
-              </dd>
-            </div>
-          </dl>
-          <section id="random-images">
-            <h2>随机图片</h2>
+          )}
+          <details className="api-meta">
+            <summary>接口地址与认证</summary>
+            <dl className="docs-meta">
+              <div>
+                <dt>Base URL</dt>
+                <dd>
+                  <code>{absolute('/api/v1')}</code>
+                </dd>
+              </div>
+              <div>
+                <dt>Auth</dt>
+                <dd>
+                  <code>Authorization: Bearer &lt;API_KEY&gt;</code>
+                </dd>
+              </div>
+              <div>
+                <dt>Response</dt>
+                <dd>
+                  <code>image/* · 302 · application/json</code>
+                </dd>
+              </div>
+            </dl>
+          </details>
+          <div key={safeEndpoint} className="examples">
+            <h3>请求方式</h3>
             <p>
-              公开服务无需密钥。图片可直接返回二进制，图片和视频均可通过 302 或 JSON
-              返回地址。混合服务无参数时可抽中图片或视频，直接用作网页图片时加上 mode=image。
+              {videoOnly
+                ? '使用 302 跳转到视频，或通过 JSON 获取播放地址。'
+                : '使用 mode=image 直接返回图片，也可以通过 302 跳转或 JSON 获取资源地址。'}
             </p>
             <Code
-              text={`# 使用服务的默认响应\nGET ${safeEndpoint}\n\n# 直接返回图片\nGET ${safeEndpoint}?mode=image\n\n# 302 跳转\nGET ${safeEndpoint}?mode=redirect\n\n# 返回 JSON\nGET ${safeEndpoint}?mode=json`}
+              text={
+                videoOnly
+                  ? `GET ${safeEndpoint}?mode=redirect\nGET ${safeEndpoint}?mode=json`
+                  : `# 使用服务的默认响应\nGET ${safeEndpoint}\n\n# 直接返回图片\nGET ${safeEndpoint}?mode=image\n\n# 302 跳转\nGET ${safeEndpoint}?mode=redirect\n\n# 返回 JSON\nGET ${safeEndpoint}?mode=json`
+              }
             />
-            <h3>用作网页图片</h3>
-            <Code text={`<img src="${absolute(safeEndpoint)}?mode=image" alt="随机图片" />`} />
-            <h3>播放随机视频</h3>
-            <p>仅视频或混合服务可返回 MP4。先抽取一次，再用返回的固定地址播放或拖动进度。</p>
-            <Code
-              text={`const response = await fetch('${safeEndpoint}?mode=json&mediaType=video');\nif (!response.ok) throw new Error('视频暂不可用');\nconst video = await response.json();\ndocument.querySelector('video').src = video.url;`}
-            />
+            {!videoOnly && (
+              <>
+                <h3>用作网页图片</h3>
+                <Code text={`<img src="${absolute(safeEndpoint)}?mode=image" alt="随机图片" />`} />
+              </>
+            )}
+            {mediaType !== 'image' && (
+              <>
+                <h3>播放随机视频</h3>
+                <p>仅视频或混合服务可返回 MP4。先抽取一次，再用返回的固定地址播放或拖动进度。</p>
+                <Code
+                  text={`const response = await fetch('${safeEndpoint}?mode=json&mediaType=video');\nif (!response.ok) throw new Error('视频暂不可用');\nconst video = await response.json();\ndocument.querySelector('video').src = video.url;`}
+                />
+              </>
+            )}
             <h3>JavaScript</h3>
             <Code
               text={`const response = await fetch('${safeEndpoint}?mode=json');\nif (!response.ok) throw new Error('图片暂不可用');\nconst image = await response.json();\nconsole.log(image.url, image.width, image.height);`}
@@ -906,97 +880,99 @@ export function Docs() {
             <Code
               text={`import requests\nresponse = requests.get('${absolute(safeEndpoint)}', params={'mode': 'json'})\nresponse.raise_for_status()\nprint(response.json()['url'])`}
             />
-          </section>
-          <section id="authorized-upload">
-            <h2>授权上传</h2>
-            <p>
-              每次请求一个文件。支持静态 JPG、PNG、WebP，以及静态和动态 GIF，默认上限 100
-              MiB（后台可调低）。GIF 原样保存，最多 500 帧，所有帧合计最多 4000
-              万像素。启用适用的图片处理或 AI 分类时，返回 202 及状态查询地址。
-            </p>
-            <Code
-              text={`curl -X POST '${absolute('/api/v1/upload')}?folderId=YOUR_FOLDER_ID&visibility=private' \\\n  -H 'Authorization: Bearer YOUR_API_KEY' \\\n  -F 'file=@photo.jpg'\n\nPOST /api/v1/folders/{folderId}/upload\nGET /api/v1/folders/{folderId}/images?page=1&limit=40`}
-            />
-          </section>
-          <section id="private-resources">
-            <h2>私有资源与签名链接</h2>
-            <p>
-              使用 Authorization 请求头传递 API Key。私有图片读取需要 read、private:read
-              及对应文件夹范围。私有随机服务还需要 random
-              及服务范围。图片标签不便传递请求头时，使用授权 JSON
-              返回的短期签名地址；默认五分钟有效。
-            </p>
-            <Code
-              text={`curl '${absolute(safeEndpoint)}?mode=json' \\\n  -H 'Authorization: Bearer YOUR_API_KEY'`}
-            />
-            <p>
-              撤销密钥、修改权限或停用服务后，相关私有签名链接会失效。签名链接属于临时访问凭证，请勿公开分享。
-            </p>
-          </section>
-          <section id="errors-and-limits">
-            <h2>错误与限流</h2>
-            <div className="docs-table" role="region" aria-label="错误状态码" tabIndex={0}>
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">状态码</th>
-                    <th scope="col">含义</th>
+          </div>
+        </section>
+        <section id="authorized-upload">
+          <h2>授权上传</h2>
+          <p>
+            每次请求一个文件。支持静态 JPG、PNG、WebP，以及静态和动态 GIF，默认上限 100
+            MiB（后台可调低）。GIF 原样保存，最多 500 帧，所有帧合计最多 4000
+            万像素。启用适用的图片处理或 AI 分类时，返回 202 及状态查询地址。
+          </p>
+          <Code
+            text={`curl -X POST '${absolute('/api/v1/upload')}?folderId=YOUR_FOLDER_ID&visibility=private' \\\n  -H 'Authorization: Bearer YOUR_API_KEY' \\\n  -F 'file=@photo.jpg'\n\nPOST /api/v1/folders/{folderId}/upload\nGET /api/v1/folders/{folderId}/images?page=1&limit=40`}
+          />
+        </section>
+        <section id="private-resources">
+          <h2>私有资源与签名链接</h2>
+          <p>
+            使用 Authorization 请求头传递 API Key。私有图片读取需要 read、private:read
+            及对应文件夹范围。私有随机服务还需要 random
+            及服务范围。图片标签不便传递请求头时，使用授权 JSON 返回的短期签名地址；默认五分钟有效。
+          </p>
+          <Code
+            text={`curl '${absolute(safeEndpoint)}?mode=json' \\\n  -H 'Authorization: Bearer YOUR_API_KEY'`}
+          />
+          <p>
+            撤销密钥、修改权限或停用服务后，相关私有签名链接会失效。签名链接属于临时访问凭证，请勿公开分享。
+          </p>
+        </section>
+        <section id="errors-and-limits">
+          <h2>错误与限流</h2>
+          <div className="docs-table" role="region" aria-label="错误状态码" tabIndex={0}>
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">状态码</th>
+                  <th scope="col">含义</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  [400, '参数无效'],
+                  [401, '未授权'],
+                  [403, '权限不足'],
+                  [404, '不存在或无候选图片'],
+                  [413, '文件过大'],
+                  [415, '格式不支持'],
+                  [429, '请求过频'],
+                  [503, '存储暂不可用'],
+                ].map(([status, meaning]) => (
+                  <tr key={status}>
+                    <td>{status}</td>
+                    <td>{meaning}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {[
-                    [400, '参数无效'],
-                    [401, '未授权'],
-                    [403, '权限不足'],
-                    [404, '不存在或无候选图片'],
-                    [413, '文件过大'],
-                    [415, '格式不支持'],
-                    [429, '请求过频'],
-                    [503, '存储暂不可用'],
-                  ].map(([status, meaning]) => (
-                    <tr key={status}>
-                      <td>{status}</td>
-                      <td>{meaning}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <Code
-              text={
-                '{"error":{"code":"NO_CANDIDATES","message":"没有符合条件的可用图片","requestId":"req-1"}}'
-              }
-            />
-            <Button asChild variant="secondary">
-              <a href="/api/v1/openapi.json" target="_blank" rel="noreferrer">
-                查看 OpenAPI 接口清单 <ArrowUpRight size={15} />
-              </a>
-            </Button>
-          </section>
-        </div>
-      </main>
-    </div>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Code
+            text={
+              '{"error":{"code":"NO_CANDIDATES","message":"没有符合条件的可用图片","requestId":"req-1"}}'
+            }
+          />
+          <Button asChild variant="secondary">
+            <a href="/api/v1/openapi.json" target="_blank" rel="noreferrer">
+              查看 OpenAPI 接口清单 <ArrowUpRight size={15} />
+            </a>
+          </Button>
+        </section>
+      </div>
+    </main>
   );
 }
 function Code({ text }: { text: string }) {
-  const notice = useNotice();
+  const language = text.startsWith('<')
+    ? 'HTML'
+    : text.startsWith('const')
+      ? 'JavaScript'
+      : text.startsWith('import')
+        ? 'Python'
+        : text.startsWith('curl')
+          ? 'cURL'
+          : text.startsWith('{')
+            ? 'JSON'
+            : 'HTTP';
   const isUrl = (token: string) => /^(?:https?:\/\/|\/api\/v1\/)/.test(token);
   const tokens = text.split(
     /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|https?:\/\/[^\s"'<>\\]+|\/api\/v1\/[^\s"'<>\\]+|\b(?:GET|POST|PUT|DELETE)\b)/g,
   );
   return (
     <div className="code-block">
-      <button
-        className="icon-button"
-        aria-label="复制代码"
-        onClick={() =>
-          void copy(text)
-            .then(() => notice('已复制'))
-            .catch(() => notice('复制失败', true))
-        }
-      >
-        <Copy size={16} />
-      </button>
+      <div>
+        {language}
+        <CopyButton className="icon" label="复制代码" value={text} success="已复制" />
+      </div>
       <pre tabIndex={0} aria-label="示例代码">
         <code>
           {tokens.map((token, index) => {

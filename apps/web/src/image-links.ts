@@ -51,3 +51,41 @@ export function useImageSource(image: Partial<ImageInfo>, thumbnail = false) {
     },
   };
 }
+
+export function useThumbnailSource(image: Partial<ImageInfo>, retryUnavailable = true) {
+  const link = useImageSource(image, true);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+  const pending = !!image.thumbnailState && image.thumbnailState !== 'ready';
+  useEffect(() => {
+    setFailed(false);
+    setAttempt(0);
+    setLoaded(false);
+  }, [image.thumbnailUrl, image.thumbnailState]);
+  useEffect(() => {
+    if (retryUnavailable && !link.direct && !loaded && (pending || failed) && attempt < 6) {
+      const timer = setTimeout(() => {
+        setFailed(false);
+        setAttempt((n) => n + 1);
+      }, 2000);
+      return () => clearTimeout(timer);
+    }
+  }, [loaded, pending, failed, attempt, link.direct, retryUnavailable]);
+  return {
+    source:
+      link.source +
+      (!link.direct && attempt
+        ? `${link.source.includes('?') ? '&' : '?'}previewRetry=${attempt}`
+        : ''),
+    unavailable: link.failed || (!link.direct && failed) || (pending && attempt === 0),
+    failed: link.failed || (failed && attempt >= 6),
+    canRetry: link.failed,
+    retry: link.retry,
+    onLoad: () => setLoaded(true),
+    onError: () => {
+      if (link.direct) link.onError();
+      else setFailed(true);
+    },
+  };
+}

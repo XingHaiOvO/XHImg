@@ -5,12 +5,14 @@ export function animateEntrance(
   keyframes: Keyframe[],
   duration: number,
   delay = 0,
+  pseudoElement?: string,
 ) {
   const preference = matchMedia('(prefers-reduced-motion: reduce)');
   if (preference.matches || typeof element.animate !== 'function') return;
   const animation = element.animate(keyframes, {
     duration,
     delay,
+    pseudoElement,
     fill: 'backwards',
     easing: getComputedStyle(element).getPropertyValue('--ease').trim() || 'ease-out',
   });

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import {
   Routes,
@@ -21,6 +21,7 @@ import {
   Settings,
   Trash2,
   Menu,
+  ArrowUp,
   ArrowUpRight,
   Sparkles,
   ChevronUp,
@@ -34,15 +35,12 @@ import { Services } from './Services';
 import { SettingsPage } from './Settings';
 import { Organization } from './Organization';
 import { useSiteSettings } from './site-settings';
-import { useRouteEntrance } from './motion';
+import { animateEntrance, useRouteEntrance } from './motion';
 export function Brand() {
   const site = useSiteSettings();
   const title = site?.title ?? 'XHImg';
   const [logoFailed, setLogoFailed] = useState(false);
   useEffect(() => setLogoFailed(false), [site?.logoUrl]);
-  useEffect(() => {
-    document.title = `${title} · 一次整理，随处调用`;
-  }, [title]);
   return (
     <Link to="/" className="brand" aria-label={`${title} 首页`}>
       {site?.logoUrl && !logoFailed ? (
@@ -52,12 +50,12 @@ export function Brand() {
           <Aperture size={23} />
         </span>
       )}
-      {title}
+      <span className="brand-label">{title}</span>
       <span className="brand-dot">.</span>
     </Link>
   );
 }
-function Theme() {
+function Theme({ menu }: { menu?: { open: boolean; toggle: () => void } }) {
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') ?? 'system');
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)');
@@ -69,6 +67,42 @@ function Theme() {
     localStorage.setItem('theme', theme);
     return () => media.removeEventListener('change', update);
   }, [theme]);
+  if (menu) {
+    const options = [
+      { value: 'light', label: '浅色', icon: Sun },
+      { value: 'dark', label: '深色', icon: Moon },
+      { value: 'system', label: '跟随系统', icon: Monitor },
+    ];
+    const selected = options.find((o) => o.value === theme) ?? options[2];
+    return (
+      <>
+        <button
+          className="icon theme-toggle"
+          aria-label={`主题：${selected.label}`}
+          aria-expanded={menu.open}
+          aria-controls="themes"
+          onClick={menu.toggle}
+        >
+          <selected.icon key={theme} size={21} />
+        </button>
+        <div id="themes" hidden={!menu.open}>
+          {options.map(({ value, label, icon: Icon }) => (
+            <button
+              key={value}
+              aria-pressed={value === theme}
+              onClick={() => {
+                setTheme(value);
+                menu.toggle();
+              }}
+            >
+              <Icon size={18} />
+              {label}
+            </button>
+          ))}
+        </div>
+      </>
+    );
+  }
   return (
     <button
       className="icon-button"
@@ -90,44 +124,141 @@ function PublicShell() {
   const { pathname } = useLocation();
   const home = pathname === '/';
   const content = useRouteEntrance<HTMLDivElement>(pathname);
-  const site = useSiteSettings();
-  const title = site?.title ?? 'XHImg';
+  const [menu, setMenu] = useState<'theme' | 'nav'>();
+  const header = useRef<HTMLElement>(null);
+  const nav = useRef<HTMLElement>(null);
+  const previousLink = useRef<HTMLElement | null>(null);
+  const [scrolled, setScrolled] = useState(false);
+
+  function returnToTop() {
+    header.current?.querySelector<HTMLElement>('.brand')?.focus({ preventScroll: true });
+    window.scrollTo({
+      top: 0,
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
+  }
+
+  useLayoutEffect(() => {
+    setMenu(undefined);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    const active = nav.current?.querySelector<HTMLElement>('.active');
+    const previous = previousLink.current;
+    if (active && previous && previous !== active && active.offsetWidth) {
+      const distance =
+        previous.offsetLeft - active.offsetLeft + (previous.offsetWidth - active.offsetWidth) / 2;
+      animateEntrance(
+        active,
+        [{ translate: distance + 'px' }, { translate: '0px' }],
+        310,
+        0,
+        '::after',
+      );
+    }
+    previousLink.current = active ?? null;
+  }, [pathname]);
+  useEffect(() => {
+    const scroll = () => setScrolled(window.scrollY > 12);
+    scroll();
+    window.addEventListener('scroll', scroll, { passive: true });
+    return () => window.removeEventListener('scroll', scroll);
+  }, []);
+  useEffect(() => {
+    if (!menu) return;
+    if (menu === 'nav') nav.current?.querySelector<HTMLElement>('.active')?.focus();
+    const outside = (event: Event) => {
+      if (!header.current?.contains(event.target as Node)) setMenu(undefined);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      header.current?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus();
+      setMenu(undefined);
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [menu]);
   return (
-    <div className={home ? 'public-site public-site-home' : 'public-site'}>
-      <header className="public-header">
-        <Brand />
-        <nav aria-label="网站导航">
-          <NavLink to="/" end>
-            首页
-          </NavLink>
-          <NavLink to="/gallery">图库</NavLink>
-          <NavLink to="/docs">API 文档</NavLink>
-        </nav>
-        <div className="header-actions">
-          <Theme />
-          <Link className="admin-link" to="/admin">
-            管理入口 <ArrowUpRight size={15} />
-          </Link>
+    <div className="public-site">
+      <header
+        ref={header}
+        className={`public-header${home ? ' home' : ''}${home && scrolled ? ' scrolled' : ''}`}
+        onClick={(e) => {
+          const link = (e.target as HTMLElement).closest('a');
+          if (!link) return;
+          setMenu(undefined);
+          if (link.pathname === pathname) window.scrollTo(0, 0);
+        }}
+      >
+        <div className="wrap mast">
+          <Brand />
+          <nav ref={nav} id="nav" className={menu === 'nav' ? 'visible' : ''} aria-label="网站导航">
+            <NavLink to="/" end>
+              首页
+            </NavLink>
+            <NavLink to="/gallery">图库</NavLink>
+            <NavLink to="/docs">API 文档</NavLink>
+          </nav>
+          <div className="header-actions">
+            <Theme
+              menu={{
+                open: menu === 'theme',
+                toggle: () => setMenu(menu === 'theme' ? undefined : 'theme'),
+              }}
+            />
+            <Link className="admin-link" to="/admin">
+              管理入口 <ArrowUpRight size={16} />
+            </Link>
+            <button
+              className="icon nav-toggle"
+              aria-label="切换导航"
+              aria-controls="nav"
+              aria-expanded={menu === 'nav'}
+              onClick={() => setMenu(menu === 'nav' ? undefined : 'nav')}
+            >
+              {menu === 'nav' ? <X size={22} /> : <Menu size={22} />}
+            </button>
+          </div>
         </div>
       </header>
       <div className="public-route" ref={content}>
         <Outlet />
       </div>
-      <footer className="public-footer">
-        <div className="footer-main">
-          <Brand />
+      <footer
+        className="public-footer"
+        onClick={(event) => {
+          const link = (event.target as Element).closest('a');
+          if (link?.pathname === pathname && !event.ctrlKey && !event.metaKey && !event.shiftKey)
+            returnToTop();
+        }}
+      >
+        <div className="wrap footer-inner">
+          <div className="footer-legal">
+            <Brand />
+            <span>© {new Date().getFullYear()}</span>
+          </div>
           <nav aria-label="页脚导航">
-            <Link to="/gallery">图库</Link>
-            <Link to="/docs">API 文档</Link>
+            <NavLink to="/gallery">公开图库</NavLink>
+            <NavLink to="/docs">API 文档</NavLink>
             <Link to="/admin">
-              管理入口 <ArrowUpRight size={14} />
+              管理入口 <ArrowUpRight size={15} />
             </Link>
           </nav>
         </div>
-        <p className="footer-legal">
-          © {new Date().getFullYear()} {title}
-        </p>
       </footer>
+      <button
+        className="back-to-top"
+        hidden={!scrolled}
+        aria-label="返回顶部"
+        title="返回顶部"
+        onClick={returnToTop}
+      >
+        <ArrowUp size={19} />
+      </button>
     </div>
   );
 }
@@ -435,7 +566,11 @@ function AuthPage({ setup = false }: { setup?: boolean }) {
   );
 }
 export default function App() {
-  const logoUrl = useSiteSettings()?.logoUrl;
+  const site = useSiteSettings();
+  const logoUrl = site?.logoUrl;
+  useEffect(() => {
+    document.title = `${site?.title ?? 'XHImg'} · 一次整理，随处调用`;
+  }, [site?.title]);
   useEffect(() => {
     if (logoUrl === undefined) return;
     const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
