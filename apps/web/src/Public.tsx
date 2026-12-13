@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createElement, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Shuffle,
@@ -631,6 +631,7 @@ export function Gallery() {
             updateParams({ folderId: e.target.value, search, page: '1' });
           }}
         >
+          <button type="button">{createElement('selectedcontent')}</button>
           <option value="">所有文件夹</option>
           {folders.data?.items.map((f) => (
             <option key={f.id} value={f.id}>
