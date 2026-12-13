@@ -1,12 +1,19 @@
 import { useUrlTab } from './navigation';
 import { useState, useEffect, useId, useRef, lazy, Suspense } from 'react';
 import {
+  ArrowRightLeft,
+  SlidersHorizontal,
+  Sparkles,
+  Globe,
+  ShieldCheck,
   Plus,
   HardDrive,
   Cloud,
   KeyRound,
   Copy,
   MoreHorizontal,
+  Cable,
+  CircleCheck,
   Trash2,
   ImageIcon,
   Eye,
@@ -14,6 +21,7 @@ import {
 } from 'lucide-react';
 import { api, json, useData, useAction, useNotice, bytes, copy } from './api';
 import {
+  Select,
   QueryFeedback,
   useConfirm,
   ActionFeedback,
@@ -45,21 +53,34 @@ export function SettingsPage() {
     site: '站点设置',
     security: '管理员安全',
   };
+  const icons: Record<string, typeof HardDrive> = {
+    storage: HardDrive,
+    migrations: ArrowRightLeft,
+    keys: KeyRound,
+    processing: SlidersHorizontal,
+    ai: Sparkles,
+    site: Globe,
+    security: ShieldCheck,
+  };
   return (
     <>
       <PageHeading title="设置中心" description="管理存储、图片处理、站点与账户配置。" />
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="设置分类">
-          {Object.keys(labels).map((t) => (
-            <button
-              key={t}
-              className={tab === t ? 'active' : ''}
-              aria-current={tab === t ? 'page' : undefined}
-              onClick={() => setTab(t)}
-            >
-              {labels[t]}
-            </button>
-          ))}
+          {Object.keys(labels).map((t) => {
+            const Icon = icons[t];
+            return (
+              <button
+                key={t}
+                className={tab === t ? 'active' : ''}
+                aria-current={tab === t ? 'page' : undefined}
+                onClick={() => setTab(t)}
+              >
+                <Icon size={17} />
+                {labels[t]}
+              </button>
+            );
+          })}
         </nav>
         <div className="settings-body">
           {tab === 'storage' ? (
@@ -143,11 +164,33 @@ function StorageSettings() {
                 )}
               </div>
               <div className="button-row">
-                <details className="storage-menu">
+                <details
+                  className="storage-menu"
+                  name="storage-actions"
+                  onBlur={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget))
+                      event.currentTarget.open = false;
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Escape' || !event.currentTarget.open) return;
+                    event.currentTarget.open = false;
+                    event.currentTarget.querySelector('summary')?.focus();
+                  }}
+                >
                   <summary aria-label={`更多存储操作：${s.name}`}>
                     <MoreHorizontal size={18} />
                   </summary>
-                  <div className="storage-menu-items">
+                  <div
+                    className="storage-menu-items"
+                    onClick={(event) => {
+                      const button = (event.target as HTMLElement).closest('button');
+                      const menu = button?.closest('details');
+                      if (menu) {
+                        menu.open = false;
+                        menu.querySelector('summary')?.focus();
+                      }
+                    }}
+                  >
                     <Button
                       variant="ghost"
                       disabled={action.pending}
@@ -158,6 +201,7 @@ function StorageSettings() {
                         )
                       }
                     >
+                      <Cable size={16} />
                       测试连接
                     </Button>
                     {!s.is_default && s.enabled === 1 && (
@@ -174,6 +218,7 @@ function StorageSettings() {
                           })
                         }
                       >
+                        <CircleCheck size={16} />
                         设为默认
                       </Button>
                     )}
@@ -300,8 +345,13 @@ function StorageEditor({ value, close, reload }: any) {
               json(value.id ? 'PATCH' : 'POST', body),
             );
             await reload();
-            setSaved(true);
-            notice('存储已保存，刷新页面后生效');
+            if (draft.type === 's3') {
+              setSaved(true);
+              notice('存储已保存，刷新页面后生效');
+            } else {
+              close();
+              notice('存储已保存');
+            }
           }, '');
         }}
       >
@@ -317,13 +367,13 @@ function StorageEditor({ value, close, reload }: any) {
             </Field>
             {!value?.id && (
               <Field label="存储类型">
-                <select
+                <Select
                   value={draft.type ?? 's3'}
                   onChange={(e) => setDraft({ ...draft, type: e.target.value })}
                 >
                   <option value="s3">S3 兼容对象存储</option>
                   <option value="local">本地文件系统</option>
-                </select>
+                </Select>
               </Field>
             )}
           </section>
@@ -513,7 +563,7 @@ function KeySettings() {
                     <Button
                       variant="ghost"
                       className="settings-revoke icon-button"
-                      aria-label="撤销密钥"
+                      aria-label="撤销"
                       title={`撤销密钥：${k.name}`}
                       disabled={!!k.revoked || action.pending}
                       onClick={async () => {
@@ -735,7 +785,7 @@ function KeyEditor({ open, close, folders, services, storages, done }: any) {
             <fieldset className="modal-range" key={index}>
               <legend>范围 {index + 1}</legend>
               <Field label="授权类型">
-                <select
+                <Select
                   value={g.kind}
                   onChange={(e) =>
                     patch(index, { kind: e.target.value, resourceId: '', descendants: false })
@@ -745,11 +795,11 @@ function KeyEditor({ open, close, folders, services, storages, done }: any) {
                   <option value="service">指定随机图服务</option>
                   <option value="storage">指定存储</option>
                   <option value="all">全部资源（谨慎授予）</option>
-                </select>
+                </Select>
               </Field>
               {g.kind !== 'all' && (
                 <Field label="目标资源">
-                  <select
+                  <Select
                     required
                     value={g.resourceId}
                     onChange={(e) => patch(index, { resourceId: e.target.value })}
@@ -765,7 +815,7 @@ function KeyEditor({ open, close, folders, services, storages, done }: any) {
                         {v.name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </Field>
               )}
               {g.kind === 'folder' && (
@@ -923,15 +973,22 @@ function SiteSettings() {
             />
           </Field>
           <div className="settings-background">
-            {draft.homeBackgroundUrl?.trim() && !previewError ? (
-              <img
-                src={draft.homeBackgroundUrl.trim()}
-                alt="首页背景预览"
-                onError={() => setPreviewError(true)}
-              />
-            ) : (
-              <div className="settings-background-placeholder">使用内置海边插画</div>
-            )}
+            <div className="site-sample">
+              {draft.homeBackgroundUrl?.trim() && !previewError ? (
+                <img
+                  src={draft.homeBackgroundUrl.trim()}
+                  alt="首页背景预览"
+                  onError={() => setPreviewError(true)}
+                />
+              ) : (
+                <img src="/coast.webp" alt="内置海边插画" />
+              )}
+              <div>
+                {draft.logoUrl?.trim() && !logoError && <img src={draft.logoUrl.trim()} alt="" />}
+                <strong>{draft.title || 'XHImg'}</strong>
+                <p>{draft.description}</p>
+              </div>
+            </div>
             <Button type="button" variant="secondary" onClick={() => setGalleryOpen(true)}>
               从图库选择
             </Button>
@@ -1064,7 +1121,7 @@ function SiteImagePicker({ onSelect }: { onSelect: (url: string) => void }) {
           />
         </Field>
         <Field label="筛选文件夹">
-          <select
+          <Select
             value={criteria.folderId}
             disabled={!folders.data}
             onChange={(event) =>
@@ -1077,7 +1134,7 @@ function SiteImagePicker({ onSelect }: { onSelect: (url: string) => void }) {
                 {folder.name}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
       </div>
       {(folders.error || folders.refreshError || folders.refreshing) && (

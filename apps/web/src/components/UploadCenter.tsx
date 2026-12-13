@@ -1,8 +1,20 @@
 import { useState, useRef, useEffect, useId } from 'react';
+import { folderRows } from '../AdminFolders';
 import { Upload as TusUpload } from 'tus-js-client';
-import { Upload, Pause, Play, X } from 'lucide-react';
+import {
+  ChevronDown,
+  CloudUpload,
+  FolderOpen,
+  Globe,
+  Info,
+  LockKeyhole,
+  Pause,
+  Play,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import { api, json, useData, useNotice, csrfToken, bytes } from '../api';
-import { Field, Button, Check } from './ui';
+import { Select, Field, Button, Check } from './ui';
 import { ProcessingEditor, processingDefaults } from './ProcessingEditor';
 import {
   hashBlob,
@@ -270,6 +282,9 @@ export function UploadCenter({
       }
     }
   };
+  const destinations = folderRows(folders);
+  const destination = destinations.find((row) => row.folder.id === folder)?.path ?? '未分类';
+  const completed = entries.filter((entry) => entry.state === 'ready').length;
   return (
     <div className={panel ? 'upload-center panel' : 'upload-center'}>
       <button
@@ -296,96 +311,25 @@ export function UploadCenter({
           void add(Array.from(e.dataTransfer.files));
         }}
       >
-        <Upload size={28} />
-        <strong>拖入图片，或点击选择</strong>
+        <CloudUpload size={34} strokeWidth={1.8} aria-hidden="true" />
+        <strong>
+          {dragging ? (
+            '松开文件开始上传'
+          ) : (
+            <>
+              拖放文件到这里，或<b>点击选择</b>
+            </>
+          )}
+        </strong>
         <span>
-          JPG、PNG、WebP、GIF（{config.data?.maxUploadMB ?? 100} MiB）· MP4（
-          {config.data?.maxVideoUploadMB ?? 500} MiB）· 支持续传
+          <span>JPG、PNG、WebP、GIF ≤ {config.data?.maxUploadMB ?? 100} MiB</span>
+          <span>MP4 ≤ {config.data?.maxVideoUploadMB ?? 500} MiB</span>
         </span>
       </button>
-      <div className="upload-destination-summary">
-        <span role="group" aria-label="目标文件夹">
-          将上传到「{folders.find((item) => item.id === folder)?.name ?? '未分类'}」
-        </span>
-        <span aria-hidden="true">·</span>
-        <span role="group" aria-label="图片自身权限">
-          {visibility === 'public' ? '公开' : '私有'}
-        </span>
-        <Button
-          type="button"
-          className="text-link"
-          variant="ghost"
-          aria-expanded={editingDestination}
-          aria-controls={destinationId}
-          onClick={() => setEditingDestination(!editingDestination)}
-        >
-          {editingDestination ? '收起' : '修改'}
-        </Button>
-      </div>
-      <div className="form-grid" id={destinationId} hidden={!editingDestination}>
-        <Field label="目标文件夹">
-          <select
-            aria-label="目标文件夹"
-            value={folder}
-            onChange={(e) => setFolder(e.target.value)}
-          >
-            <option value="">未分类（可自动整理）</option>
-            {folders.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="图片自身权限">
-          <select
-            aria-label="图片自身权限"
-            value={visibility}
-            onChange={(e) => setVisibility(e.target.value)}
-          >
-            <option value="private">私有</option>
-            <option value="public">公开（仍受父文件夹限制）</option>
-          </select>
-        </Field>
-      </div>
-      <details className="upload-policy">
-        <summary>
-          <span className="upload-policy-chevron" aria-hidden="true">
-            ▸
-          </span>
-          <span>处理与分类选项</span>
-          <small>
-            {inherit
-              ? '跟随文件夹 / 系统策略'
-              : !policy.enabled
-                ? '保持原图 · 不处理'
-                : `${policy.targetFormat === 'keep' ? '保持原格式' : policy.targetFormat.toUpperCase()} · ${policy.compress && policy.targetFormat !== 'png' ? `质量 ${policy.quality}` : '无损处理'}`}
-          </small>
-        </summary>
-        <Check
-          label="使用文件夹 / 系统默认处理策略"
-          checked={inherit}
-          onChange={(e) => setInherit(e.target.checked)}
-        />
-        {!inherit && <ProcessingEditor value={policy} onChange={setPolicy} />}
-        <p className="muted">GIF 原样保存，最多 500 帧，所有帧合计最多 4000 万像素。</p>
-        <p className="muted">
-          MP4 原样保存，支持 H.264 视频和 AAC 音频。图片处理与 AI 分类设置只应用于图片。
-        </p>
-        <Field
-          label="AI 分类"
-          hint="指定文件夹默认不自动移动；明确启用后，可归入其他参与分类的文件夹。"
-        >
-          <select value={classify} onChange={(e) => setClassify(e.target.value)}>
-            <option value="auto">跟随系统规则</option>
-            <option value="true">启用 AI 自动归档</option>
-            <option value="false">不执行 AI 分类</option>
-          </select>
-        </Field>
-      </details>
       <input
         ref={input}
         className="sr-only"
+        tabIndex={-1}
         type="file"
         multiple
         accept="image/jpeg,image/png,image/webp,image/gif,.gif,video/mp4,.mp4"
@@ -397,6 +341,7 @@ export function UploadCenter({
       />
       <input
         ref={resumeInput}
+        tabIndex={-1}
         className="sr-only"
         type="file"
         accept="image/jpeg,image/png,image/webp,image/gif,.gif,video/mp4,.mp4"
@@ -409,82 +354,95 @@ export function UploadCenter({
         }}
       />
 
-      <div className={'upload-queue' + (!entries.length ? ' is-empty' : '')} aria-live="polite">
-        {!entries.length && (
-          <p className="muted upload-queue-empty">暂无上传任务，选择图片后将在这里显示进度。</p>
-        )}
-        {entries.map((entry) => (
-          <div key={entry.id}>
-            <strong>{entry.name}</strong>
-            <span>{entry.status}</span>
-            <progress value={entry.progress} max="100" aria-label={`${entry.name} 上传进度`} />
-            <div className="button-row">
-              {entry.state === 'uploading' && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    update(entry, { state: 'paused', status: '已暂停' });
-                    void entry.task?.abort();
-                  }}
-                >
-                  <Pause size={14} />
-                  暂停
-                </Button>
-              )}
-              {entry.state === 'paused' && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    if (entry.file && entry.record) startTransfer(entry, entry.file, entry.record);
-                  }}
-                >
-                  <Play size={14} />
-                  继续
-                </Button>
-              )}
-              {entry.state === 'failed' && entry.record && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    void api(`uploads/${entry.record!.url.split('/').pop()}`, {
-                      signal: entry.controller?.signal,
-                    })
-                      .then((receipt) => {
-                        if (!mounted.current || entry.state === 'canceled') return;
-                        if (receipt.state === 'failed') {
-                          return api(`uploads/${receipt.uploadId}/retry`, json('POST')).then(() => {
-                            if (!mounted.current || entry.state === 'canceled') return;
-                            update(entry, {
-                              state: 'validating',
-                              status: '正在重试',
-                              error: undefined,
-                            });
-                            void watch(entry);
-                          });
-                        } else if (entry.file && entry.record)
+      {entries.length > 0 && (
+        <section className="upload-tasks">
+          <header>
+            <strong>上传任务</strong>
+            <span>
+              已成功 {completed} / {entries.length}
+            </span>
+          </header>
+          <div className="upload-queue" aria-live="polite">
+            {entries.map((entry) => (
+              <div key={entry.id} data-state={entry.state}>
+                <strong title={entry.name}>{entry.name}</strong>
+                <span>{entry.status}</span>
+                {['uploading', 'paused'].includes(entry.state) && <span>{entry.progress}%</span>}
+                {entry.error && entry.error !== entry.status && <p>{entry.error}</p>}
+                <progress value={entry.progress} max="100" aria-label={`${entry.name} 上传进度`} />
+                <div className="button-row">
+                  {entry.state === 'uploading' && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => {
+                        update(entry, { state: 'paused', status: '已暂停' });
+                        void entry.task?.abort();
+                      }}
+                    >
+                      <Pause size={14} />
+                      暂停
+                    </Button>
+                  )}
+                  {entry.state === 'paused' && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => {
+                        if (entry.file && entry.record)
                           startTransfer(entry, entry.file, entry.record);
-                      })
-                      .catch((e) => {
-                        if (mounted.current && entry.state !== 'canceled') notice(e.message, true);
-                      });
-                  }}
-                >
-                  重试
-                </Button>
-              )}
-              {!['ready', 'canceled'].includes(entry.state) && (
-                <Button type="button" variant="ghost" onClick={() => void cancel(entry)}>
-                  <X size={14} />
-                  取消
-                </Button>
-              )}
-            </div>
+                      }}
+                    >
+                      <Play size={14} />
+                      继续
+                    </Button>
+                  )}
+                  {entry.state === 'failed' && entry.record && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => {
+                        void api(`uploads/${entry.record!.url.split('/').pop()}`, {
+                          signal: entry.controller?.signal,
+                        })
+                          .then((receipt) => {
+                            if (!mounted.current || entry.state === 'canceled') return;
+                            if (receipt.state === 'failed') {
+                              return api(`uploads/${receipt.uploadId}/retry`, json('POST')).then(
+                                () => {
+                                  if (!mounted.current || entry.state === 'canceled') return;
+                                  update(entry, {
+                                    state: 'validating',
+                                    status: '正在重试',
+                                    error: undefined,
+                                  });
+                                  void watch(entry);
+                                },
+                              );
+                            } else if (entry.file && entry.record)
+                              startTransfer(entry, entry.file, entry.record);
+                          })
+                          .catch((e) => {
+                            if (mounted.current && entry.state !== 'canceled')
+                              notice(e.message, true);
+                          });
+                      }}
+                    >
+                      重试
+                    </Button>
+                  )}
+                  {!['ready', 'canceled'].includes(entry.state) && (
+                    <Button type="button" variant="ghost" onClick={() => void cancel(entry)}>
+                      <X size={14} />
+                      取消
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </section>
+      )}
       {saved.filter((record) => !entries.some((e) => e.record?.url === record.url)).length > 0 && (
         <section className="resume-list">
           <h3>可恢复的上传</h3>
@@ -566,6 +524,104 @@ export function UploadCenter({
             ))}
         </section>
       )}
+      <div className="upload-options">
+        <div className="upload-destination-summary">
+          <FolderOpen size={18} aria-hidden="true" />
+          <strong>上传位置</strong>
+          <span role="group" aria-label="目标文件夹" title={destination}>
+            {destination}
+          </span>
+          <span className="upload-access" role="group" aria-label="图片自身权限">
+            {visibility === 'public' ? (
+              <Globe size={13} aria-hidden="true" />
+            ) : (
+              <LockKeyhole size={13} aria-hidden="true" />
+            )}
+            {visibility === 'public' ? '公开' : '私有'}
+          </span>
+          <Button
+            type="button"
+            className="text-link"
+            variant="ghost"
+            aria-expanded={editingDestination}
+            aria-controls={destinationId}
+            onClick={() => setEditingDestination(!editingDestination)}
+          >
+            {editingDestination ? '收起' : '修改'}
+          </Button>
+        </div>
+        <div className="form-grid" id={destinationId} hidden={!editingDestination}>
+          <Field label="目标文件夹">
+            <Select
+              aria-label="目标文件夹"
+              value={folder}
+              onChange={(e) => setFolder(e.target.value)}
+            >
+              <option value="">未分类（可自动整理）</option>
+              {destinations.map(({ folder: item, path }) => (
+                <option key={item.id} value={item.id}>
+                  {path}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="图片自身权限">
+            <Select
+              aria-label="图片自身权限"
+              value={visibility}
+              onChange={(e) => setVisibility(e.target.value)}
+            >
+              <option value="private">私有</option>
+              <option value="public">公开（仍受父文件夹限制）</option>
+            </Select>
+          </Field>
+        </div>
+        <details className="upload-policy" open>
+          <summary>
+            <SlidersHorizontal size={18} aria-hidden="true" />
+            <strong>处理与分类</strong>
+            <small>
+              {inherit
+                ? '默认策略'
+                : !policy.enabled
+                  ? '保持原图 · 不处理'
+                  : `${policy.targetFormat === 'keep' ? '保持原格式' : policy.targetFormat.toUpperCase()} · ${policy.compress && policy.targetFormat !== 'png' ? `质量 ${policy.quality}` : '无损处理'}`}
+            </small>
+            <ChevronDown className="upload-policy-chevron" size={16} aria-hidden="true" />
+          </summary>
+          <Check
+            label="使用文件夹 / 系统默认处理策略"
+            checked={inherit}
+            onChange={(e) => setInherit(e.target.checked)}
+          />
+          {!inherit && <ProcessingEditor value={policy} onChange={setPolicy} />}
+          <Field
+            label="AI 分类"
+            hint={
+              classify === 'false'
+                ? '文件将保留在所选位置。'
+                : classify === 'true'
+                  ? '图片可能会移至其他参与分类的文件夹。'
+                  : '指定文件夹后，默认不自动移动图片。'
+            }
+          >
+            <Select value={classify} onChange={(e) => setClassify(e.target.value)}>
+              <option value="auto">跟随系统规则</option>
+              <option value="true">启用 AI 自动归档</option>
+              <option value="false">不执行 AI 分类</option>
+            </Select>
+          </Field>
+        </details>
+      </div>
+      <details className="upload-formats">
+        <summary>
+          <Info size={15} aria-hidden="true" />
+          GIF 与 MP4 格式说明
+          <ChevronDown size={14} aria-hidden="true" />
+        </summary>
+        <p>GIF 原样保存，最多 500 帧，所有帧合计最多 4000 万像素。</p>
+        <p>MP4 原样保存，支持 H.264 视频和 AAC 音频。图片处理与 AI 分类不适用于视频。</p>
+      </details>
     </div>
   );
 }

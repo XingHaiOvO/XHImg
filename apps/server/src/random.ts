@@ -237,6 +237,29 @@ export function registerRandom(app: FastifyInstance, ctx: Context) {
   app.get('/api/v1/admin/random-services', async () => ({
     items: ctx.db.all('SELECT * FROM random_endpoints ORDER BY kind,name').map(info),
   }));
+  // Read the configured pool without invoking the endpoint or recording a call.
+  app.get('/api/v1/admin/random-services/:id/cover', async (req, reply) => {
+    const actor = ctx.admin(req);
+    const endpoint = ctx.db.one('SELECT * FROM random_endpoints WHERE id=?', params(req).id);
+    if (!endpoint) fail(404, 'NOT_FOUND', '服务不存在');
+    reply.header('Cache-Control', 'private, no-store');
+    const ids = candidateIds(ctx, endpoint, actor);
+    for (const id of sampleCandidates(ids)) {
+      if (ids.length > 1 && id === query(req).exclude) continue;
+      const image = ctx.image(id);
+      if (
+        !ctx.access.read(actor, image) ||
+        !ctx.matches(endpoint, image) ||
+        (endpoint.visibility === 'public' && image.effective_visibility !== 'public')
+      )
+        continue;
+      return {
+        total: ids.length,
+        image: await imageResponse(ctx, image, actor, { signLocalLinks: false }),
+      };
+    }
+    return { total: 0, image: null };
+  });
   app.post('/api/v1/admin/random-services', async (req, reply) => {
     const b = serviceSchema.parse(req.body);
     if (b.kind === 'global') fail(409, 'GLOBAL_EXISTS', '请编辑内置全站服务');

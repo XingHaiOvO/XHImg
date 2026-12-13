@@ -12,6 +12,8 @@ import {
 } from 'react-router-dom';
 import {
   Aperture,
+  KeyRound,
+  LogOut,
   Sun,
   Moon,
   Monitor,
@@ -30,7 +32,9 @@ import {
 import { api, json, setCsrf, useData, useAction } from './api';
 import { ActionFeedback, Button, Field, Busy } from './components/ui';
 import { Home, Gallery, Docs } from './Public';
-import { Overview, Resources, Trash } from './Resources';
+import { Overview, Resources, Trash, FolderCreate } from './Resources';
+import { ChevronRight, PanelLeft, Plus } from 'lucide-react';
+import { FolderTree, folderRows, type FolderList } from './AdminFolders';
 import { Services } from './Services';
 import { SettingsPage } from './Settings';
 import { Organization } from './Organization';
@@ -262,15 +266,42 @@ function PublicShell() {
     </div>
   );
 }
+const routes = [
+  ['/admin', LayoutDashboard, '概览'],
+  ['/admin/folders', FolderOpen, '资源文件夹'],
+  ['/admin/services', Shuffle, '随机图服务'],
+  ['/admin/organize', Sparkles, '智能整理'],
+  ['/admin/trash', Trash2, '回收站'],
+] as const;
 function AdminShell() {
   const auth = useData('auth/me'),
     navigate = useNavigate(),
     location = useLocation(),
     [open, setOpen] = useState(false),
     [menuOpen, setMenuOpen] = useState(false);
-  const trashCount = useData('admin/images?trash=true&limit=1');
+  const [compact, setCompact] = useState(false),
+    [creating, setCreating] = useState(false);
+  const folders = useData<FolderList>('admin/folders');
+  const items = folders.data?.items ?? [];
+  const folderId =
+    location.pathname === '/admin/folders'
+      ? (new URLSearchParams(location.search).get('folder') ?? '')
+      : undefined;
+  const current = folderId
+    ? folderRows(items).find((row) => row.folder.id === folderId)
+    : undefined;
+  const title = routes.find(([path]) => path === location.pathname)?.[2] ?? '设置中心';
+  const createFolder = () => {
+    setOpen(false);
+    setCreating(true);
+  };
+  const previousRoute = useRef(location.pathname);
+  useEffect(() => {
+    if (previousRoute.current !== location.pathname) void folders.reload();
+    previousRoute.current = location.pathname;
+  }, [location.pathname, folders.reload]);
   const content = useRouteEntrance<HTMLElement>(location.pathname);
-  const trashTotal = trashCount.data?.total ?? 0;
+  const trashTotal = folders.data?.trashTotal ?? 0;
   const accountRows = useRef<{ desktop: HTMLDivElement | null; mobile: HTMLDivElement | null }>({
     desktop: null,
     mobile: null,
@@ -326,11 +357,6 @@ function AdminShell() {
   useEffect(() => {
     if (auth.data) setCsrf(auth.data.csrf);
   }, [auth.data]);
-  useEffect(() => {
-    const reloadCount = () => void trashCount.reload();
-    window.addEventListener('trash-changed', reloadCount);
-    return () => window.removeEventListener('trash-changed', reloadCount);
-  }, [trashCount.reload]);
   if (auth.loading) return <Busy />;
   if (auth.error) return <Navigate to="/login" replace />;
   const navigation = (surface: 'desktop' | 'mobile') => (
@@ -338,26 +364,40 @@ function AdminShell() {
       <Brand />
       <nav aria-label="管理导航">
         <div className="sidebar-group">
-          {[
-            ['/admin', LayoutDashboard, '概览'],
-            ['/admin/services', Shuffle, '随机图服务'],
-            ['/admin/folders', FolderOpen, '资源文件夹'],
-            ['/admin/organize', Sparkles, '智能整理'],
-            ['/admin/trash', Trash2, '回收站'],
-          ].map(([path, Icon, label]: any) => (
-            <NavLink key={path} to={path} end={path === '/admin'} onClick={() => setOpen(false)}>
+          {routes.map(([path, Icon, label]) => (
+            <NavLink
+              key={path}
+              title={label}
+              to={path}
+              end={path === '/admin'}
+              onClick={() => setOpen(false)}
+            >
               <Icon size={18} />
-              {label}
+              <span className="nav-label">{label}</span>
               {path === '/admin/trash' && trashTotal > 0 && (
                 <span className="nav-count">{trashTotal}</span>
               )}
             </NavLink>
           ))}
         </div>
+        <div className="side-folders">
+          <div className="side-caption">
+            文件夹
+            <button
+              className="icon-button"
+              onClick={createFolder}
+              title="新建文件夹"
+              aria-label="快速创建目录"
+            >
+              <Plus size={16} />
+            </button>
+          </div>
+          <FolderTree items={items} current={folderId} close={() => setOpen(false)} />
+        </div>
         <div className="sidebar-group sidebar-group-secondary">
-          <NavLink to="/admin/settings" onClick={() => setOpen(false)}>
+          <NavLink title="设置中心" to="/admin/settings" onClick={() => setOpen(false)}>
             <Settings size={18} />
-            设置中心
+            <span className="nav-label">设置中心</span>
           </NavLink>
         </div>
       </nav>
@@ -370,6 +410,7 @@ function AdminShell() {
         <button
           type="button"
           className="account-button"
+          aria-label={`${auth.data.username} 管理员`}
           aria-haspopup="menu"
           aria-expanded={menuOpen && (surface === 'mobile' ? open : !open)}
           onClick={() => setMenuOpen((value) => !value)}
@@ -408,6 +449,7 @@ function AdminShell() {
               to="/admin/settings?tab=security"
               onClick={() => setMenuOpen(false)}
             >
+              <KeyRound size={16} />
               修改密码
             </Link>
             <button
@@ -422,6 +464,7 @@ function AdminShell() {
                 }, '');
               }}
             >
+              <LogOut size={16} />
               退出登录
             </button>
           </div>
@@ -431,7 +474,7 @@ function AdminShell() {
   );
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
-      <div className="admin-shell">
+      <div className={'admin-shell' + (compact ? ' compact' : '')}>
         <aside className="sidebar desktop-sidebar">{navigation('desktop')}</aside>
         <Dialog.Portal>
           <Dialog.Overlay className="navigation-overlay" />
@@ -468,6 +511,25 @@ function AdminShell() {
                 <Menu size={20} />
               </button>
             </Dialog.Trigger>
+            <button
+              className="icon-button collapse-sidebar"
+              aria-label={compact ? '展开侧栏' : '收起侧栏'}
+              aria-expanded={!compact}
+              onClick={() => setCompact(!compact)}
+            >
+              <PanelLeft size={18} />
+            </button>
+            <nav className="admin-crumb" aria-label="当前位置">
+              <span>管理后台</span>
+              <ChevronRight size={14} />
+              <strong>{title}</strong>
+              {current && (
+                <>
+                  <ChevronRight size={14} />
+                  <span title={current.path}>{current.path}</span>
+                </>
+              )}
+            </nav>
             <div style={{ marginLeft: 'auto' }}>
               <Link to="/" target="_blank">
                 访问网站 <ArrowUpRight size={14} />
@@ -476,9 +538,18 @@ function AdminShell() {
             </div>
           </header>
           <main className="workspace" ref={content}>
-            <Outlet />
+            <Outlet context={{ folders, username: auth.data.username, createFolder }} />
           </main>
         </div>
+        {creating && (
+          <FolderCreate
+            open
+            close={() => setCreating(false)}
+            folders={items}
+            parentId={folderId ?? ''}
+            reload={folders.reload}
+          />
+        )}
       </div>
     </Dialog.Root>
   );

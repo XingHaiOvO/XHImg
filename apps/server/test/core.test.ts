@@ -1238,3 +1238,64 @@ test('site logo persists, keeps legacy updates compatible and scopes the image C
     await f.close();
   }
 });
+
+test('admin covers respect the service pool, exclude the previous item and leave call counters untouched', async () => {
+  const f = await fixture();
+  try {
+    const folder = await f.folder('cover', 'public');
+    const first = (await f.upload(folder.id, 'public')).json();
+    const second = (await f.upload(folder.id, 'public')).json();
+    const hidden = (await f.upload(folder.id, 'private')).json();
+    const service = await f.service(folder.id);
+    const path = `/api/v1/admin/random-services/${service.id}/cover`;
+    assert.equal((await f.app.inject(path)).statusCode, 401);
+    const cover = await f.request('GET', path + '?exclude=' + first.id);
+    assert.equal(cover.statusCode, 200, cover.body);
+    assert.equal(cover.json().total, 2);
+    assert.equal(cover.json().image.id, second.id);
+    const counters = f.ctx.db.one(
+      'SELECT calls,successes,failures FROM random_endpoints WHERE id=?',
+      service.id,
+    )!;
+    assert.deepEqual([counters.calls, counters.successes, counters.failures], [0, 0, 0]);
+    const filtered = await f.request(
+      'GET',
+      `/api/v1/admin/images?folderId=${folder.id}&visibility=private&sort=size`,
+    );
+    assert.deepEqual(
+      filtered.json().items.map((row: any) => row.id),
+      [hidden.id],
+    );
+    await f.request('POST', '/api/v1/admin/images/batch', {
+      action: 'delete',
+      ids: [first.id, second.id],
+    });
+    assert.deepEqual((await f.request('GET', path)).json(), { total: 0, image: null });
+  } finally {
+    await f.close();
+  }
+});
+test('folder creation accepts a parent and validates the initial image policy atomically', async () => {
+  const f = await fixture();
+  try {
+    const parent = await f.folder('parent');
+    const request = (quality: number) =>
+      f.request('POST', '/api/v1/admin/folders', {
+        name: 'child',
+        parentId: parent.id,
+        visibility: 'public',
+        processingPolicy: { enabled: true, quality },
+      });
+    assert.equal((await request(101)).statusCode, 400);
+    const created = await request(70);
+    assert.equal(created.statusCode, 201, created.body);
+    const children = (await f.request('GET', '/api/v1/admin/folders'))
+      .json()
+      .items.filter((row: any) => row.parent_id === parent.id);
+    assert.equal(children.length, 1);
+    assert.equal(children[0].effective_visibility, 'private');
+    assert.deepEqual(JSON.parse(children[0].processing_policy), { enabled: true, quality: 70 });
+  } finally {
+    await f.close();
+  }
+});

@@ -7,6 +7,7 @@ import { ConfirmProvider } from './components/ui';
 import { SiteSettingsProvider } from './site-settings';
 import './styles.css';
 import './public.css';
+import './admin.css';
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <BrowserRouter>

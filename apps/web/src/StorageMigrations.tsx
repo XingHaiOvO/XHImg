@@ -3,6 +3,7 @@ import { useState, useId } from 'react';
 import { ArrowRightLeft, ArrowRight, Plus, RefreshCw } from 'lucide-react';
 import { api, json, useData, useAction, usePolling, bytes } from './api';
 import {
+  Select,
   Pagination,
   QueryFeedback,
   ActionFeedback,
@@ -165,16 +166,14 @@ export function MigrationCreateDialog({
         </>
       ) : draft ? (
         <>
-          <dl className="migration-summary">
+          <dl className="migration-summary migration-preview">
             <div>
               <dt>目标存储</dt>
               <dd>{draft.target_name}</dd>
             </div>
             <div>
-              <dt>清单张数</dt>
-              <dd>
-                {draft.total_count} 张（可执行 {draft.total_count - draft.skipped_count} 张）
-              </dd>
+              <dt>清单已冻结：{draft.total_count} 张</dt>
+              <dd>可执行 {draft.total_count - draft.skipped_count} 张</dd>
             </div>
             <div>
               <dt>预计占用</dt>
@@ -237,7 +236,7 @@ export function MigrationCreateDialog({
               ) : (
                 <>
                   <Field label="来源存储">
-                    <select
+                    <Select
                       required
                       value={source}
                       onChange={(e) => {
@@ -252,20 +251,20 @@ export function MigrationCreateDialog({
                           {s.enabled ? '' : '（已停用，仍可读取）'}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </Field>
                 </>
               )}
               <ArrowRight size={18} className="migration-direction-arrow" />
               <Field label="目标存储">
-                <select required value={target} onChange={(e) => setTarget(e.target.value)}>
+                <Select required value={target} onChange={(e) => setTarget(e.target.value)}>
                   <option value="">请选择已启用的目标存储</option>
                   {enabled.map((s: any) => (
                     <option key={s.id} value={s.id}>
                       {s.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </Field>
             </div>
           </section>
@@ -274,14 +273,14 @@ export function MigrationCreateDialog({
               <h3>来源范围</h3>
               <div className="migration-source-fields">
                 <Field label="来源文件夹">
-                  <select value={folder} onChange={(e) => setFolder(e.target.value)}>
+                  <Select value={folder} onChange={(e) => setFolder(e.target.value)}>
                     <option value="">该来源存储的全部文件夹</option>
                     {folders.data?.items.map((f: any) => (
                       <option key={f.id} value={f.id}>
                         {f.name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </Field>
                 <Check
                   label="包含子文件夹"
@@ -559,7 +558,7 @@ function MigrationDetails({ id, onChange }: { id: string; onChange: () => Promis
         )}
       </div>
       <Field label="明细状态">
-        <select
+        <Select
           value={filter}
           onChange={(e) => {
             setFilter(e.target.value);
@@ -581,7 +580,7 @@ function MigrationDetails({ id, onChange }: { id: string; onChange: () => Promis
               {states[state] ?? state}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       <QueryFeedback query={items} backgroundOnly />
       {items.error ? (

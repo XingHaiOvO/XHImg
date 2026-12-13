@@ -2,8 +2,18 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Play, Images } from 'lucide-react';
 import { api, json, useData, useAction, useNotice } from './api';
-import { Pagination, QueryFeedback, ActionFeedback, Button, Busy, Field } from './components/ui';
+import {
+  Select,
+  Pagination,
+  QueryFeedback,
+  ActionFeedback,
+  Button,
+  Busy,
+  Field,
+} from './components/ui';
 import type { ImageInfo } from '../../../packages/shared/src/index';
+import { Thumbnail, Preview } from './Public';
+import { FolderOptions } from './AdminFolders';
 
 const available = (image: ImageInfo) =>
   image.state === 'ready' &&
@@ -18,6 +28,7 @@ export function ManualClassification({
   config: ReturnType<typeof useData<any>>;
   onQueued: () => void;
 }) {
+  const [preview, setPreview] = useState<ImageInfo>();
   const [folder, setFolder] = useState('uncategorized'),
     [search, setSearch] = useState(''),
     [page, setPage] = useState(1),
@@ -35,14 +46,14 @@ export function ManualClassification({
   };
   return (
     <div className="manual-classification">
-      <section className="panel">
-        <h2>手动创建整理任务</h2>
+      <section className="panel manual-source">
+        <h2>选择已有图片</h2>
         <p className="muted">
           选择已有图片，使用当前模型自动整理到允许的目标文件夹。每次最多100张，正在处理或整理的图片会跳过。
         </p>
         <div className="form-grid">
           <Field label="来源文件夹" hint="只显示当前文件夹，不包含子文件夹。">
-            <select
+            <Select
               value={folder}
               disabled={action.pending}
               onChange={(e) => {
@@ -50,12 +61,8 @@ export function ManualClassification({
                 reset();
               }}
             >
-              {folders.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
+              <FolderOptions folders={folders} />
+            </Select>
           </Field>
           <Field label="搜索已有图片">
             <input
@@ -88,6 +95,16 @@ export function ManualClassification({
           >
             选中本页可整理图片
           </Button>
+          <small>共 {result.data?.total ?? 0} 张</small>
+        </div>
+      </section>
+      <aside className="panel manual-summary">
+        <div className="section-heading">
+          <h2>任务概览</h2>
+          <Link to="/admin/settings?tab=ai">模型配置</Link>
+        </div>
+        <p>分类模型　{config.data?.model || '未配置'}</p>
+        <div className="manual-actions">
           <Button
             variant="ghost"
             disabled={!selected.length || action.pending}
@@ -96,122 +113,110 @@ export function ManualClassification({
             清空选择
           </Button>
           <span className="manual-selection-count">已选 {selected.length} / 100</span>
-          <Button
-            className="manual-execute"
-            disabled={!selected.length || !config.data?.enabled || action.pending}
-            onClick={() =>
-              void action.run(async () => {
-                const receipt = await api(
-                  'admin/classification',
-                  json('POST', { ids: selected, skipUnavailable: true }),
-                );
-                setSelected([]);
-                notice(
-                  `已安排 ${receipt.queued} 张图片整理${receipt.skipped ? `，跳过 ${receipt.skipped} 张不可用或正在执行的图片` : ''}`,
-                );
-                if (receipt.queued) onQueued();
-                else await result.reload();
-              }, '')
-            }
-          >
-            <Play size={15} />
-            执行整理
-          </Button>
         </div>
-      </section>
-      <ActionFeedback action={action} />
-      <QueryFeedback query={result} backgroundOnly />
-      {result.loading ? (
-        <Busy />
-      ) : result.error ? (
-        <QueryFeedback query={result} />
-      ) : items.length ? (
-        <div className="panel table-wrap">
-          <table className="organization-table">
-            <thead>
-              <tr>
-                <th>选择</th>
-                <th>图片</th>
-                <th>状态</th>
-                <th>归属</th>
-                <th>预览</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((image) => (
-                <tr key={image.id}>
-                  <td>
-                    <input
-                      type="checkbox"
-                      aria-label={`选择 ${image.name}`}
-                      checked={selected.includes(image.id)}
-                      disabled={
-                        !available(image) ||
-                        action.pending ||
-                        (!selected.includes(image.id) && selected.length >= 100)
-                      }
-                      onChange={(e) =>
-                        setSelected(
-                          e.target.checked
-                            ? [...selected, image.id]
-                            : selected.filter((id) => id !== image.id),
-                        )
-                      }
-                    />
-                  </td>
-                  <td>
-                    <strong>{image.name}</strong>
-                    <small>
-                      {image.width} × {image.height} · {image.format.toUpperCase()}
-                    </small>
-                  </td>
-                  <td>
+        <div className="selected-strip">
+          {items
+            .filter((image) => selected.includes(image.id))
+            .slice(0, 6)
+            .map((image) => (
+              <Thumbnail key={image.id} image={image} onClick={() => setPreview(image)} />
+            ))}
+          {!selected.length && <small>请先选择图片</small>}
+        </div>
+        <p className="muted">分类完成后将自动归档。处理中的图片会跳过。</p>
+        <Button
+          className="manual-execute"
+          disabled={!selected.length || !config.data?.enabled || action.pending}
+          onClick={() =>
+            void action.run(async () => {
+              const receipt = await api(
+                'admin/classification',
+                json('POST', { ids: selected, skipUnavailable: true }),
+              );
+              setSelected([]);
+              notice(
+                `已安排 ${receipt.queued} 张图片整理${receipt.skipped ? `，跳过 ${receipt.skipped} 张不可用或正在执行的图片` : ''}`,
+              );
+              if (receipt.queued) onQueued();
+              else await result.reload();
+            }, '')
+          }
+        >
+          <Play size={15} />
+          执行整理
+        </Button>
+      </aside>
+      <section className="manual-results">
+        <ActionFeedback action={action} />
+        <QueryFeedback query={result} backgroundOnly />
+        {result.loading ? (
+          <Busy />
+        ) : result.error ? (
+          <QueryFeedback query={result} />
+        ) : items.length ? (
+          <div className="image-grid manual-grid">
+            {items.map((image) => (
+              <article
+                key={image.id}
+                className={'image-card ' + (selected.includes(image.id) ? 'selected' : '')}
+              >
+                <div className="image-card-top">
+                  <Thumbnail
+                    image={{ ...image, width: 3, height: 2 }}
+                    onClick={() => setPreview(image)}
+                  />
+                  <input
+                    type="checkbox"
+                    aria-label={`选择 ${image.name}`}
+                    checked={selected.includes(image.id)}
+                    disabled={
+                      !available(image) ||
+                      action.pending ||
+                      (!selected.includes(image.id) && selected.length >= 100)
+                    }
+                    onChange={(e) =>
+                      setSelected(
+                        e.target.checked
+                          ? [...selected, image.id]
+                          : selected.filter((id) => id !== image.id),
+                      )
+                    }
+                  />
+                </div>
+                <div className="image-card-meta">
+                  <strong>{image.name}</strong>
+                  <small>
+                    {image.width} × {image.height} · {image.format.toUpperCase()}
+                  </small>
+                  <small>
                     {!available(image)
                       ? '处理中或暂不可用'
                       : image.classificationStatus === 'skipped'
-                        ? '未分类'
+                        ? '尚未分类'
                         : '可重新整理'}
-                  </td>
-                  <td>{folders.find((f) => f.id === image.folderId)?.name ?? '未分类'}</td>
-                  <td>
-                    {image.thumbnailState === 'ready' ? (
-                      <a
-                        href={image.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={`预览 ${image.name}`}
-                      >
-                        <img
-                          className="manual-task-thumbnail"
-                          src={image.thumbnailUrl}
-                          alt={image.name}
-                          loading="lazy"
-                        />
-                      </a>
-                    ) : (
-                      <span className="muted">缩略图待就绪</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <div className="empty">
-          <Images size={32} />
-          <h3>没有符合条件的图片</h3>
-          <p>更换文件夹或搜索内容后再选择。</p>
-          <Button asChild variant="secondary">
-            <Link to="/admin/organize">去上传</Link>
-          </Button>
-        </div>
-      )}
-      {(result.data?.total ?? 0) > 40 && (
-        <fieldset className="pagination-guard" disabled={action.pending || result.loading}>
-          <Pagination total={result.data?.total ?? 0} page={page} onChange={setPage} />
-        </fieldset>
-      )}
+                  </small>
+                  <small>{folders.find((f) => f.id === image.folderId)?.name}</small>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="empty">
+            <Images size={32} />
+            <h3>没有符合条件的图片。</h3>
+            <p>更换文件夹或搜索内容后再选择。</p>
+            <Button asChild variant="secondary">
+              <Link to="/admin/organize">去上传</Link>
+            </Button>
+          </div>
+        )}
+        {(result.data?.total ?? 0) > 40 && (
+          <fieldset className="pagination-guard" disabled={action.pending || result.loading}>
+            <Pagination total={result.data?.total ?? 0} page={page} onChange={setPage} />
+          </fieldset>
+        )}
+      </section>
+      <Preview image={preview} close={() => setPreview(undefined)} />
     </div>
   );
 }

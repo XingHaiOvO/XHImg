@@ -15,6 +15,7 @@ const folderBody = z.object({
   visibility: visibility.default('private'),
   storageId: z.string().nullable().default(null),
   sortOrder: z.number().int().default(0),
+  processingPolicy: policyPatch.nullable().optional(),
   coverId: z.string().nullable().default(null),
 });
 const folderPatch = z.object({
@@ -37,6 +38,7 @@ const imagePatch = z.object({
 });
 export function registerResources(app: FastifyInstance, ctx: Context) {
   app.get('/api/v1/admin/folders', async () => ({
+    trashTotal: ctx.db.one('SELECT COUNT(*) n FROM images WHERE deleted_at IS NOT NULL')!.n,
     items: ctx.db
       .all('SELECT * FROM folders ORDER BY sort_order,name')
       .map((x) => ctx.folderInfo(x)),
@@ -52,7 +54,7 @@ export function registerResources(app: FastifyInstance, ctx: Context) {
     const folderId = id('fld');
     ctx.db.tx(() => {
       ctx.db.run(
-        'INSERT INTO folders (id,parent_id,name,description,visibility,storage_id,sort_order,created_at) VALUES (?,?,?,?,?,?,?,?)',
+        'INSERT INTO folders (id,parent_id,name,description,visibility,storage_id,sort_order,processing_policy,created_at) VALUES (?,?,?,?,?,?,?,?,?)',
         folderId,
         b.parentId,
         b.name,
@@ -60,6 +62,7 @@ export function registerResources(app: FastifyInstance, ctx: Context) {
         b.visibility,
         b.storageId,
         b.sortOrder,
+        b.processingPolicy ? JSON.stringify(b.processingPolicy) : null,
         Date.now(),
       );
       ctx.access.refresh();
@@ -158,6 +161,14 @@ export function registerResources(app: FastifyInstance, ctx: Context) {
     const args: any[] = [];
     const mediaType = mediaTypeSchema.optional().parse(q.mediaType);
     if (mediaType) conditions.push(mediaType === 'video' ? "format='mp4'" : "format<>'mp4'");
+    if (
+      !publicOnly &&
+      actor.type === 'admin' &&
+      (q.visibility === 'private' || q.visibility === 'public')
+    ) {
+      conditions.push('effective_visibility=?');
+      args.push(q.visibility);
+    }
     if (actor.type !== 'admin') {
       conditions.push("state='ready'", 'publication_hold=0');
       if (
@@ -199,7 +210,9 @@ export function registerResources(app: FastifyInstance, ctx: Context) {
           ? 'created_at ASC,id ASC'
           : q.sort === 'name'
             ? 'name ASC,id ASC'
-            : 'created_at DESC,id DESC';
+            : !publicOnly && actor.type === 'admin' && q.sort === 'size'
+              ? 'size DESC,id DESC'
+              : 'created_at DESC,id DESC';
     return {
       items: await Promise.all(
         ctx.db

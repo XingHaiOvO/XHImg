@@ -1,4 +1,4 @@
-import { Field, Check } from './ui';
+import { Select, Field, Check } from './ui';
 export const processingDefaults = {
   enabled: false,
   compress: true,
@@ -31,7 +31,7 @@ export function ProcessingEditor({
         <legend>处理策略</legend>
         <div className="form-grid">
           <Field label="输出格式">
-            <select
+            <Select
               value={policy.targetFormat}
               onChange={(e) => set('targetFormat', e.target.value)}
             >
@@ -39,7 +39,7 @@ export function ProcessingEditor({
               <option value="jpg">JPG</option>
               <option value="png">PNG</option>
               <option value="webp">WebP</option>
-            </select>
+            </Select>
           </Field>
           <Field
             label="质量"

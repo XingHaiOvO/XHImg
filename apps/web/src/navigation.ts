@@ -14,7 +14,9 @@ export function useUrlTab(allowed: readonly string[], fallback: string) {
     }
   }, [value, tab, params, setParams]);
   useEffect(() => {
-    const button = document.querySelector<HTMLElement>('.workspace .tabs .active');
+    const button = document.querySelector<HTMLElement>(
+      '.workspace .tabs .active, .workspace .settings-nav .active',
+    );
     const tabs = button?.parentElement;
     if (!button || !tabs) return;
     const reveal = () => {

@@ -141,7 +141,15 @@ export function usePolling(reload: () => Promise<void>, active: boolean) {
 const MAX_NOTICES = 3;
 const NoticeContext = createContext<(text: string, error?: boolean) => void>(() => {});
 type Notice = { id: number; text: string; error: boolean };
-function NoticeItem({ notice, dismiss }: { notice: Notice; dismiss: (id: number) => void }) {
+function NoticeItem({
+  notice,
+  dismiss,
+  latest,
+}: {
+  notice: Notice;
+  dismiss: (id: number) => void;
+  latest: boolean;
+}) {
   const element = useRef<HTMLDivElement>(null);
   const [closing, setClosing] = useState(false);
   useEffect(() => {
@@ -168,7 +176,7 @@ function NoticeItem({ notice, dismiss }: { notice: Notice; dismiss: (id: number)
       className={'notice ' + (notice.error ? 'error' : '')}
       data-closing={closing || undefined}
       inert={closing}
-      role={closing ? undefined : notice.error ? 'alert' : 'status'}
+      role={closing ? undefined : notice.error ? 'alert' : latest ? 'status' : undefined}
     >
       <span>{notice.text}</span>
       <button className="icon-button" aria-label="关闭提示" onClick={() => setClosing(true)}>
@@ -199,7 +207,12 @@ export function NoticeProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="notice-stack">
         {notices.map((notice) => (
-          <NoticeItem key={notice.id} notice={notice} dismiss={dismiss} />
+          <NoticeItem
+            key={notice.id}
+            notice={notice}
+            dismiss={dismiss}
+            latest={notice === notices.at(-1)}
+          />
         ))}
       </div>
     </NoticeContext.Provider>

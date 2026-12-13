@@ -45,6 +45,7 @@ const folder = object({
   visibility: vis,
   storageId: nullable,
   sortOrder: { type: 'integer' },
+  processingPolicy: { ...processing, nullable: true },
   coverId: nullable,
 });
 const image = object({
@@ -129,7 +130,6 @@ const bodies: Record<string, any> = {
     ...folder,
     properties: {
       ...folder.properties,
-      processingPolicy: { ...processing, nullable: true },
       aiEnabled: boolean,
     },
   },
@@ -255,6 +255,35 @@ const responses: Record<string, any> = {
       },
     },
   },
+  'get /api/v1/admin/folders': {
+    '200': {
+      description: '管理后台文件夹列表和回收站资源总数。',
+      content: {
+        'application/json': {
+          schema: object(
+            {
+              items: { type: 'array', items: { type: 'object' } },
+              trashTotal: { type: 'integer', minimum: 0 },
+            },
+            ['items', 'trashTotal'],
+          ),
+        },
+      },
+    },
+  },
+  'get /api/v1/admin/random-services/{id}/cover': {
+    '200': {
+      description: '按服务规则抽取封面，不计入接口调用次数。没有匹配资源时 image 为空。',
+      content: {
+        'application/json': {
+          schema: object(
+            { total: { type: 'integer' }, image: { type: 'object', nullable: true } },
+            ['total', 'image'],
+          ),
+        },
+      },
+    },
+  },
   'get /api/v1/admin/images': {
     '200': {
       description:
@@ -372,7 +401,13 @@ export function documentedApi(app: FastifyInstance) {
           parameter('limit', { type: 'integer', minimum: 1, maximum: 100, default: 40 }),
           parameter('search', string),
           parameter('tag', string),
-          parameter('sort', { type: 'string', enum: ['newest', 'oldest', 'name'] }),
+          parameter('sort', {
+            type: 'string',
+            enum:
+              path === '/api/v1/admin/images'
+                ? ['newest', 'oldest', 'name', 'size']
+                : ['newest', 'oldest', 'name'],
+          }),
           parameter(
             'mediaType',
             { type: 'string', enum: ['image', 'video'] },
@@ -380,8 +415,14 @@ export function documentedApi(app: FastifyInstance) {
           ),
         );
         if (!path.includes('{folderId}')) parameters.push(parameter('folderId', string));
-        if (path.startsWith('/api/v1/admin')) parameters.push(parameter('trash', boolean));
+        if (path === '/api/v1/admin/images')
+          parameters.push(
+            parameter('trash', boolean),
+            parameter('visibility', vis, '按实际生效的权限筛选。'),
+          );
       }
+      if (path === '/api/v1/admin/random-services/{id}/cover')
+        parameters.push(parameter('exclude', string, '存在多项候选时跳过此资源 ID。'));
       if (method === 'get' && path.includes('/random') && !path.includes('/admin/'))
         parameters.push(
           parameter(

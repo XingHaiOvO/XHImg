@@ -164,6 +164,7 @@ type ViewerProps = {
   items: ImageInfo[];
   initialIndex: number;
   folders?: { id: string; name: string }[];
+  actions?: (image: ImageInfo) => React.ReactNode;
   close: () => void;
 };
 
@@ -213,9 +214,9 @@ function pinch(points: Map<number, Point>) {
   };
 }
 
-function ViewerBody({ items, initialIndex, folders, close }: ViewerProps) {
+function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProps) {
   const [index, setIndex] = useState(initialIndex);
-  const [details, setDetails] = useState(false);
+  const [details, setDetails] = useState(!!actions && !!items[initialIndex].urlExpiresAt);
   const [percent, setPercent] = useState(100);
   const stage = useRef<HTMLDivElement>(null);
   const photo = useRef<HTMLImageElement>(null);
@@ -307,7 +308,7 @@ function ViewerBody({ items, initialIndex, folders, close }: ViewerProps) {
     start.current = null;
     transform.current = { zoom: 1, x: 0, y: 0 };
     setPercent(100);
-    setDetails(false);
+    if (!actions) setDetails(false);
     setIndex(target);
   }
 
@@ -508,6 +509,7 @@ function ViewerBody({ items, initialIndex, folders, close }: ViewerProps) {
       {details && (
         <div className="viewer-panel">
           <MediaDetails image={image} link={link} showOpen={false} />
+          {actions?.(image)}
         </div>
       )}
       <button

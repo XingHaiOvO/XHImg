@@ -4,6 +4,11 @@ const MigrationCreateDialog = lazy(() =>
   import('./StorageMigrations').then((module) => ({ default: module.MigrationCreateDialog })),
 );
 import {
+  Activity,
+  CalendarDays,
+  HardDrive,
+  LayoutGrid,
+  List,
   FolderPlus,
   FolderOpen,
   Upload,
@@ -20,6 +25,7 @@ import {
 } from 'lucide-react';
 import { api, json, useData, useAction, useNotice, bytes, copy, absolute } from './api';
 import {
+  Select,
   Pagination,
   QueryFeedback,
   useConfirm,
@@ -30,6 +36,10 @@ import {
   Busy,
 } from './components/ui';
 import { Thumbnail, Preview } from './Public';
+import { FolderOptions, FolderTree, folderColor, folderRows, useWorkspace } from './AdminFolders';
+import { GalleryViewer } from './GalleryViewer';
+import type { ImageInfo } from '../../../packages/shared/src/index';
+type Viewer = { items: ImageInfo[]; initialIndex: number };
 import { useImageSource } from './image-links';
 import { UploadCenter } from './components/UploadCenter';
 import { ProcessingEditor, processingDefaults } from './components/ProcessingEditor';
@@ -62,7 +72,22 @@ function relativeTime(timestamp: number) {
   return new Date(timestamp).toLocaleDateString('zh-CN');
 }
 export function Overview() {
-  const navigate = useNavigate();
+  const { folders, username, createFolder } = useWorkspace();
+  const [upload, setUpload] = useState(false),
+    [viewer, setViewer] = useState<Viewer>();
+  const rows = folderRows(folders.data?.items ?? []);
+  const today = new Date(),
+    hour = today.getHours();
+  const greeting =
+    hour < 6
+      ? '凌晨好'
+      : hour < 12
+        ? '上午好'
+        : hour < 14
+          ? '中午好'
+          : hour < 18
+            ? '下午好'
+            : '晚上好';
   const { data, error, loading, reload, refreshError, refreshing } = useData('admin/overview'),
     action = useAction();
   if (loading) return <Busy />;
@@ -71,56 +96,50 @@ export function Overview() {
   const failed = data.jobs.filter((job: any) => job.state === 'failed').length;
   return (
     <>
-      <PageHeading title="概览">
-        <div className="button-row">
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => void reload()}
-            disabled={refreshing}
-            aria-label="刷新数据"
-          >
-            <RefreshCw size={16} className={refreshing ? 'spin' : undefined} aria-hidden="true" />
-          </Button>
-          <Button asChild>
-            <Link to="/admin/folders">
-              <Upload size={17} />
+      <div className="panel overview-hero">
+        <div className="welcome">
+          <div>
+            <CalendarDays size={15} />
+            {today.toLocaleDateString('zh-CN', { dateStyle: 'full' })}
+          </div>
+          <h1 aria-label="概览">
+            {greeting}，{username}
+          </h1>
+          <div className="button-row">
+            <Button onClick={() => setUpload(true)}>
+              <Upload size={16} />
               上传图片
-            </Link>
-          </Button>
+            </Button>
+            <Button variant="secondary" onClick={createFolder}>
+              <FolderPlus size={16} />
+              新建文件夹
+            </Button>
+          </div>
         </div>
-      </PageHeading>
-      {failed > 0 && (
-        <Link className="overview-alert" to="/admin/organize?tab=failed">
-          <AlertTriangle size={15} aria-hidden="true" />
-          <span>{failed} 个任务失败</span>
-          <span className="overview-alert-link">查看</span>
-        </Link>
-      )}
-      {(refreshError || refreshing) && (
-        <QueryFeedback query={{ error: refreshError, refreshing, reload }} />
-      )}
-      {data.images.total !== 0 && (
         <div className="metrics overview-metrics">
           <section className="metrics-item">
             <Link className="metrics-item-link" to="/admin/folders">
+              <Images />
               <span>图片总数</span>
               <strong>{data.images.total ?? 0}</strong>
             </Link>
           </section>
           <section className="metrics-item">
             <Link className="metrics-item-link" to="/admin/settings?tab=storage">
+              <HardDrive />
               <span>存储占用</span>
               <strong>{bytes(data.images.bytes)}</strong>
             </Link>
           </section>
           <section className="metrics-item">
             <Link className="metrics-item-link" to="/admin/folders">
+              <FolderOpen />
               <span>文件夹</span>
-              <strong>{data.folders}</strong>
+              <strong>{folders.data?.items.length ?? data.folders}</strong>
             </Link>
           </section>
           <section>
+            <Globe />
             <span>公开 / 私有</span>
             <strong>
               {data.images.publicCount ?? 0}
@@ -129,12 +148,21 @@ export function Overview() {
           </section>
           <section className="metrics-item">
             <Link className="metrics-item-link" to="/admin/services">
+              <Activity />
               <span>累计调用</span>
-              <strong>{data.services.calls ?? 0}</strong>
+              <strong>{Number(data.services.calls ?? 0).toLocaleString()}</strong>
             </Link>
           </section>
         </div>
+      </div>
+      {failed > 0 && (
+        <Link className="overview-alert" to="/admin/organize?tab=failed">
+          <AlertTriangle size={15} />
+          <span>{failed} 个任务失败</span>
+          <span className="overview-alert-link">查看</span>
+        </Link>
       )}
+      <QueryFeedback query={{ error: refreshError, refreshing, reload }} />
       <div className="panel overview-recent">
         <div className="section-heading">
           <h2>最近上传</h2>
@@ -144,20 +172,16 @@ export function Overview() {
         </div>
         {data.recent.length ? (
           <div className="recent-grid">
-            {data.recent.slice(0, 6).map((image: any) => (
+            {data.recent.slice(0, 6).map((image: ImageInfo, index: number) => (
               <div key={image.id}>
-                <div className="overview-thumbnail" title="在文件夹中打开">
+                <div className="overview-thumbnail">
                   <Thumbnail
                     image={image}
-                    onClick={() => navigate(`/admin/folders?folder=${image.folderId}`)}
+                    onClick={() => setViewer({ items: data.recent, initialIndex: index })}
                   />
                 </div>
-                <Link
-                  to={`/admin/folders?folder=${image.folderId}`}
-                  title={
-                    image.name?.includes('-') ? image.name : `${image.width} × ${image.height}`
-                  }
-                >
+                <Link to={`/admin/folders?folder=${image.folderId}`} title="在文件夹中打开">
+                  <strong>{image.name}</strong>
                   <span className="overview-caption">
                     {image.width} × {image.height}
                     {image.createdAt ? ` · ${relativeTime(image.createdAt)}` : ''}
@@ -177,107 +201,147 @@ export function Overview() {
           </div>
         )}
       </div>
-      {data.jobs.length > 0 && (
+      <div className="dashboard-bottom">
         <section className="panel">
-          <h2 title="缩略图和彻底删除任务会自动执行，失败后可重试。">后台任务</h2>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th style={{ width: 160 }}>图片</th>
-                  <th>任务</th>
-                  <th>状态</th>
-                  <th>操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.jobs.map((job: any) => (
-                  <tr key={job.id}>
-                    <td title={job.image_id}>
-                      {job.width && job.height ? (
-                        <span>
-                          {job.width} × {job.height}
-                          {job.image_deleted ? '（已删除）' : ''}
-                        </span>
-                      ) : (
-                        <span className="muted">已清除</span>
-                      )}
-                    </td>
-                    <td>
-                      {{
-                        purge: '彻底删除',
-                        thumbnail: '生成缩略图',
-                        process: '图片处理',
-                        classify: 'AI 分类',
-                        finalize: '上传校验',
-                      }[job.kind as string] ?? job.kind}
-                    </td>
-                    <td>
-                      {job.state === 'failed' ? (
-                        '失败'
-                      ) : job.state === 'running' ? (
-                        '处理中'
-                      ) : (
-                        <span className="badge">等待中</span>
-                      )}
-                      {job.error && (
-                        <small
-                          title={job.error}
-                          style={{
-                            display: 'block',
-                            maxWidth: 240,
-                            whiteSpace: 'nowrap',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                          }}
-                        >
-                          {job.error}
-                        </small>
-                      )}
-                    </td>
-                    <td>
-                      {job.state === 'failed' && (
-                        <Button
-                          variant="secondary"
-                          disabled={action.pending}
-                          onClick={() =>
-                            void action.run(async () => {
-                              await api(`admin/jobs/${job.id}/retry`, json('POST'));
-                              await reload();
-                            }, '已安排重试')
-                          }
-                        >
-                          重试
-                        </Button>
-                      )}
-                    </td>
+          <div className="section-heading">
+            <h2 title="缩略图和彻底删除任务会自动执行，失败后可重试。">后台任务</h2>
+            <button
+              className="icon-button"
+              onClick={() => {
+                void reload();
+                void folders.reload();
+              }}
+              disabled={refreshing}
+              aria-label="刷新数据"
+            >
+              <RefreshCw size={16} className={refreshing ? 'spin' : ''} />
+            </button>
+          </div>
+          {data.jobs.length === 0 ? (
+            <p className="muted">暂无后台任务</p>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th style={{ width: 160 }}>图片</th>
+                    <th>任务</th>
+                    <th>状态</th>
+                    <th>操作</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {data.jobs.map((job: any) => (
+                    <tr key={job.id}>
+                      <td title={job.image_id}>
+                        {job.width && job.height ? (
+                          <span className="job-name" title={job.image_name}>
+                            {job.image_name}
+                            <small>
+                              {job.width} × {job.height}
+                              {job.image_deleted ? '（已删除）' : ''}
+                            </small>
+                          </span>
+                        ) : (
+                          <span className="muted">已清除</span>
+                        )}
+                      </td>
+                      <td>
+                        {{
+                          purge: '彻底删除',
+                          thumbnail: '生成缩略图',
+                          process: '图片处理',
+                          classify: 'AI 分类',
+                          finalize: '上传校验',
+                        }[job.kind as string] ?? job.kind}
+                      </td>
+                      <td>
+                        {job.state === 'failed' ? (
+                          '失败'
+                        ) : job.state === 'running' ? (
+                          <span className="badge">处理中</span>
+                        ) : (
+                          <span className="badge">等待中</span>
+                        )}
+                        {job.error && (
+                          <small
+                            title={job.error}
+                            style={{
+                              display: 'block',
+                              maxWidth: 240,
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                            }}
+                          >
+                            {job.error}
+                          </small>
+                        )}
+                      </td>
+                      <td>
+                        {job.state === 'failed' && (
+                          <Button
+                            variant="secondary"
+                            disabled={action.pending}
+                            onClick={() =>
+                              void action.run(async () => {
+                                await api(`admin/jobs/${job.id}/retry`, json('POST'));
+                                await reload();
+                              }, '已安排重试')
+                            }
+                          >
+                            重试
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+        <section className="panel distribution">
+          <div className="section-heading">
+            <h2>文件夹分布</h2>
+            <small>按图片数量</small>
+          </div>
+          <QueryFeedback query={folders} />
+          <div className="distribution-bar">
+            {rows.map(({ folder }, i) => (
+              <i key={folder.id} style={{ flexGrow: folder.count, background: folderColor(i) }} />
+            ))}
+          </div>
+          <div className="distribution-list">
+            {rows.map(({ folder, path }, i) => (
+              <Link key={folder.id} title={path} to={`/admin/folders?folder=${folder.id}`}>
+                <i style={{ background: folderColor(i) }} />
+                <span>{path}</span>
+                <b>{folder.count}</b>
+                <small>
+                  {data.images.total ? Math.round((folder.count / data.images.total) * 100) : 0}%
+                </small>
+              </Link>
+            ))}
           </div>
         </section>
+      </div>
+      {viewer && (
+        <GalleryViewer
+          {...viewer}
+          folders={folders.data?.items}
+          close={() => setViewer(undefined)}
+        />
       )}
-    </>
-  );
-}
-function FolderOptions({ folders, exclude }: { folders: any[]; exclude?: string }) {
-  const depth = (f: any, seen = new Set<string>()): number => {
-    if (!f.parent_id || seen.has(f.id)) return 0;
-    seen.add(f.id);
-    const p = folders.find((x) => x.id === f.parent_id);
-    return p ? 1 + depth(p, seen) : 0;
-  };
-  return (
-    <>
-      {folders
-        .filter((f) => f.id !== exclude)
-        .map((f) => (
-          <option key={f.id} value={f.id}>
-            {'　'.repeat(depth(f))}
-            {f.name}
-          </option>
-        ))}
+      <UploadModal
+        open={upload}
+        close={() => setUpload(false)}
+        folders={folders.data?.items ?? []}
+        current=""
+        reload={async () => {
+          await Promise.all([reload(), folders.reload()]);
+        }}
+      />
     </>
   );
 }
@@ -285,7 +349,7 @@ export function Resources() {
   const confirm = useConfirm();
   const [searchParams, setSearchParams] = useSearchParams(),
     folderId = searchParams.get('folder') ?? '',
-    folders = useData('admin/folders'),
+    { folders, createFolder } = useWorkspace(),
     storages = useData('admin/storage-backends'),
     [tab, setTab] = useState('图片'),
     [page, setPage] = useState(1),
@@ -293,9 +357,11 @@ export function Resources() {
     [filter, setFilter] = useState(''),
     [mediaType, setMediaType] = useState(''),
     [selected, setSelected] = useState<string[]>([]),
-    [createOpen, setCreateOpen] = useState(false),
+    [list, setList] = useState(false),
+    [visibility, setVisibility] = useState(''),
+    [sort, setSort] = useState(''),
     [uploadOpen, setUploadOpen] = useState(false),
-    [preview, setPreview] = useState<any>(),
+    [preview, setPreview] = useState<Viewer>(),
     [editor, setEditor] = useState<any>(),
     [moveTarget, setMoveTarget] = useState('');
   const [treeOpen, setTreeOpen] = useState(false);
@@ -320,11 +386,17 @@ export function Resources() {
   }, [folderId]);
   const imageParams = new URLSearchParams({ folderId, search: filter, page: String(page) });
   if (mediaType) imageParams.set('mediaType', mediaType);
+  if (visibility) imageParams.set('visibility', visibility);
+  if (sort) imageParams.set('sort', sort);
   const imageQuery = imageParams.toString();
-  const hasFilters = !!(filter || mediaType);
+  const hasFilters = !!(filter || mediaType || visibility);
   const images = useData(`admin/images?${imageQuery}`),
     folder = folders.data?.items.find((f: any) => f.id === folderId),
     allFolders = folders.data?.items ?? [];
+  useEffect(() => {
+    if (images.data && page > 1 && images.data.total <= 40 * (page - 1))
+      setPage(Math.max(1, Math.ceil(images.data.total / 40)));
+  }, [images.data, page]);
   const previousPage = useRef<{ key: string; ids: string[] } | undefined>(undefined);
   useEffect(() => {
     if (!images.data) return;
@@ -336,51 +408,44 @@ export function Resources() {
       );
     previousPage.current = { key: imageQuery, ids };
   }, [images.data, imageQuery]);
-  const changeMediaType = (value: string) => {
-    setMediaType(value);
+  const changeFilter = (set: (v: string) => void, value: string) => {
+    set(value);
     setSelected([]);
     setPage(1);
   };
   const reload = async () => {
     await Promise.all([folders.reload(), images.reload()]);
   };
-  const batch = async (actionName: string, extra = {}) => {
+  const batch = async (actionName: string, extra = {}, id?: string) => {
     await action.run(async () => {
       await api(
         'admin/images/batch',
-        json('POST', { ids: selected, action: actionName, ...extra }),
+        json('POST', { ids: id ? [id] : selected, action: actionName, ...extra }),
       );
-      setSelected([]);
+      setSelected((current) => (id ? current.filter((item) => item !== id) : []));
+      setPreview(undefined);
       await reload();
-      window.dispatchEvent(new Event('trash-changed'));
     });
   };
-  const tree = (parent: string | null, depth = 0): React.ReactNode =>
-    allFolders
-      .filter((f: any) => f.parent_id === parent)
-      .map((f: any) => (
-        <div key={f.id}>
-          <button
-            className={'tree-item ' + (f.id === folderId ? 'active' : '')}
-            style={{ paddingLeft: 12 + depth * 16 }}
-            onClick={() => {
-              setSearchParams({ folder: f.id });
-              setTreeOpen(false);
-            }}
-          >
-            <FolderOpen size={16} />
-            <span>{f.name}</span>
-            {f.effective_visibility === 'private' && <LockKeyhole size={12} />}
-            <small>{f.count}</small>
-          </button>
-          {tree(f.id, depth + 1)}
-        </div>
-      ));
+  async function remove(image: ImageInfo) {
+    if (await confirm(`将“${image.name}”移入回收站？可在回收站恢复。`))
+      void batch('delete', {}, image.id);
+  }
+  async function deleteFolder() {
+    if (!folder || folder.system) return;
+    if (await confirm(`删除空文件夹“${folder.name}”？含有子目录或回收站图片的文件夹无法删除。`))
+      await action.run(async () => {
+        await api(`admin/folders/${folder.id}`, json('DELETE'));
+        setSearchParams({});
+        await folders.reload();
+      });
+  }
+  const children = allFolders.filter((item) => item.parent_id === folderId);
   return (
     <div className="resources-page">
-      <PageHeading title="资源文件夹" description="把图片整理好，让每一个文件夹成为服务。">
+      <PageHeading title="资源文件夹">
         <div className="button-row">
-          <Button variant="secondary" onClick={() => setCreateOpen(true)}>
+          <Button variant="secondary" onClick={createFolder}>
             <FolderPlus size={17} />
             新建文件夹
           </Button>
@@ -397,25 +462,17 @@ export function Resources() {
         onClick={() => setTreeOpen(!treeOpen)}
       >
         <FolderOpen size={17} />
-        {folder?.name ?? '所有图片'} · {treeOpen ? '收起文件夹' : '选择文件夹'}
+        <span title={folder?.name}>{folder?.name ?? '所有图片'}</span>
+        {treeOpen ? '收起文件夹' : '选择文件夹'}
       </button>
       <div className="resource-layout">
         <aside id="resource-folder-tree" className={'folder-tree ' + (treeOpen ? 'tree-open' : '')}>
-          <button
-            className={'tree-item ' + (!folderId ? 'active' : '')}
-            onClick={() => {
-              setSearchParams({});
-              setTreeOpen(false);
-            }}
-          >
-            <Images size={17} />
-            <span>所有图片</span>
-          </button>
-          <div className="tree-divider" />
-          {tree(null)}
-          {folders.error && <QueryFeedback query={folders} />}
+          {treeOpen && (
+            <FolderTree current={folderId} items={allFolders} close={() => setTreeOpen(false)} />
+          )}
         </aside>
-        <section className="resource-content">
+        <section className="resource-content panel">
+          {(folders.error || folders.refreshError) && <QueryFeedback query={folders} />}
           <div className="folder-heading">
             <div className="folder-title">
               <FolderOpen size={24} />
@@ -438,6 +495,17 @@ export function Resources() {
                 {folder.effective_visibility === 'public' ? '公开' : '私有'}
               </span>
             )}
+            {folder && !folder.system && tab !== '设置' && (
+              <button
+                className="icon-button image-remove"
+                aria-label="删除文件夹"
+                title="删除文件夹"
+                disabled={action.pending}
+                onClick={deleteFolder}
+              >
+                <Trash2 size={17} />
+              </button>
+            )}
           </div>
           {folder && (
             <div className="tabs" role="tablist">
@@ -456,22 +524,70 @@ export function Resources() {
           )}
           {tab === '图片' || !folder ? (
             <>
+              {children.length > 0 && (
+                <div className="subfolders">
+                  {children.map((child) => (
+                    <Link key={child.id} to={`?folder=${child.id}`}>
+                      <FolderOpen size={16} />
+                      {child.name}
+                      <small>{child.count}</small>
+                    </Link>
+                  ))}
+                </div>
+              )}
               <div className="toolbar">
+                <Select
+                  aria-label="选择资源文件夹"
+                  value={folderId}
+                  onChange={(e) =>
+                    setSearchParams(e.target.value ? { folder: e.target.value } : {})
+                  }
+                >
+                  <option value="">所有图片</option>
+                  <FolderOptions folders={allFolders} />
+                </Select>
                 <input
                   aria-label="搜索当前图片"
                   placeholder="搜索图片名称或标签"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
-                <select
+                <Select
                   aria-label="筛选媒体类型"
                   value={mediaType}
-                  onChange={(e) => changeMediaType(e.target.value)}
+                  onChange={(e) => changeFilter(setMediaType, e.target.value)}
                 >
                   <option value="">图片和视频</option>
                   <option value="image">仅图片</option>
                   <option value="video">仅视频</option>
-                </select>
+                </Select>
+                <Select
+                  aria-label="筛选权限"
+                  value={visibility}
+                  onChange={(e) => changeFilter(setVisibility, e.target.value)}
+                >
+                  <option value="">全部权限</option>
+                  <option value="public">公开</option>
+                  <option value="private">私有</option>
+                </Select>
+                <Select
+                  aria-label="资源排序"
+                  value={sort}
+                  onChange={(e) => changeFilter(setSort, e.target.value)}
+                >
+                  <option value="">最新上传</option>
+                  <option value="oldest">最早上传</option>
+                  <option value="name">按名称</option>
+                  <option value="size">最大文件</option>
+                </Select>
+                <div className="segmented">
+                  <button aria-label="网格视图" aria-pressed={!list} onClick={() => setList(false)}>
+                    <LayoutGrid size={17} />
+                  </button>
+                  <button aria-label="列表视图" aria-pressed={list} onClick={() => setList(true)}>
+                    <List size={17} />
+                  </button>
+                </div>
                 <Button variant="ghost" onClick={() => void reload()} aria-label="刷新图片">
                   <RefreshCw size={16} />
                 </Button>
@@ -514,14 +630,14 @@ export function Resources() {
                     >
                       清除
                     </button>
-                    <select
+                    <Select
                       aria-label="批量移动目标"
                       value={moveTarget}
                       onChange={(e) => setMoveTarget(e.target.value)}
                     >
                       <option value="">目标文件夹</option>
                       <FolderOptions folders={allFolders} />
-                    </select>
+                    </Select>
                     <Button
                       variant="secondary"
                       disabled={!moveTarget || action.pending || selected.length > 100}
@@ -581,8 +697,8 @@ export function Resources() {
               ) : images.error ? (
                 <QueryFeedback query={images} />
               ) : images.data?.items.length ? (
-                <div className="image-grid">
-                  {images.data.items.map((image: any) => (
+                <div className={'image-grid' + (list ? ' image-list' : '')}>
+                  {images.data.items.map((image: ImageInfo, index: number) => (
                     <article
                       className={'image-card ' + (selected.includes(image.id) ? 'selected' : '')}
                       key={image.id}
@@ -604,7 +720,9 @@ export function Resources() {
                       <div className="image-card-top">
                         <Thumbnail
                           image={{ ...image, width: 4, height: 3 }}
-                          onClick={() => setPreview(image)}
+                          onClick={() =>
+                            setPreview({ items: images.data.items, initialIndex: index })
+                          }
                         />
                         <input
                           type="checkbox"
@@ -643,6 +761,15 @@ export function Resources() {
                             >
                               <Pencil size={16} />
                             </button>
+                            <button
+                              className="icon-button image-remove"
+                              aria-label={`删除图片 ${image.name}`}
+                              title="删除图片"
+                              disabled={action.pending}
+                              onClick={() => void remove(image)}
+                            >
+                              <Trash2 size={16} />
+                            </button>
                           </div>
                         </div>
                       </div>
@@ -659,7 +786,8 @@ export function Resources() {
                       onClick={() => {
                         setSearch('');
                         setFilter('');
-                        changeMediaType('');
+                        setVisibility('');
+                        changeFilter(setMediaType, '');
                       }}
                     >
                       清除筛选
@@ -685,18 +813,12 @@ export function Resources() {
               storages={storages.data?.items ?? []}
               tab={tab}
               reload={reload}
-              leave={() => setSearchParams({})}
+              deleteFolder={deleteFolder}
+              deleting={action.pending}
             />
           )}
         </section>
       </div>
-      <FolderCreate
-        open={createOpen}
-        close={() => setCreateOpen(false)}
-        folders={allFolders}
-        parentId={folderId}
-        reload={reload}
-      />
       <UploadModal
         open={uploadOpen}
         close={() => setUploadOpen(false)}
@@ -704,7 +826,32 @@ export function Resources() {
         current={folderId}
         reload={reload}
       />
-      <Preview image={preview} close={() => setPreview(undefined)} />
+      {preview && (
+        <GalleryViewer
+          {...preview}
+          folders={allFolders}
+          close={() => setPreview(undefined)}
+          actions={(image) => (
+            <div className="button-row">
+              <Button
+                onClick={() => {
+                  setPreview(undefined);
+                  setEditor(image);
+                }}
+              >
+                编辑信息
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={action.pending}
+                onClick={() => void remove(image)}
+              >
+                移入回收站
+              </Button>
+            </div>
+          )}
+        />
+      )}
       {migrationOpen && (
         <Suspense fallback={<Busy />}>
           <MigrationCreateDialog
@@ -726,9 +873,11 @@ export function Resources() {
     </div>
   );
 }
-function FolderCreate({ open, close, folders, parentId, reload }: any) {
+export function FolderCreate({ open, close, folders, parentId, reload }: any) {
   const [title, setTitle] = useState(''),
     [parent, setParent] = useState(parentId),
+    [custom, setCustom] = useState(false),
+    [policy, setPolicy] = useState(processingDefaults),
     [vis, setVis] = useState('private'),
     action = useAction();
   useEffect(() => setParent(parentId), [parentId, open]);
@@ -748,7 +897,12 @@ function FolderCreate({ open, close, folders, parentId, reload }: any) {
           void action.run(async () => {
             await api(
               'admin/folders',
-              json('POST', { name: title, parentId: parent || null, visibility: vis }),
+              json('POST', {
+                name: title,
+                parentId: parent || null,
+                visibility: vis,
+                processingPolicy: custom ? policy : null,
+              }),
             );
             await reload();
             setTitle('');
@@ -765,17 +919,23 @@ function FolderCreate({ open, close, folders, parentId, reload }: any) {
           />
         </Field>
         <Field label="上级文件夹">
-          <select value={parent} onChange={(e) => setParent(e.target.value)}>
+          <Select value={parent} onChange={(e) => setParent(e.target.value)}>
             <option value="">顶级文件夹</option>
             <FolderOptions folders={folders} />
-          </select>
+          </Select>
         </Field>
         <Field label="自身权限" hint="任意上级为私有时，此文件夹最终仍为私有。">
-          <select value={vis} onChange={(e) => setVis(e.target.value)}>
+          <Select value={vis} onChange={(e) => setVis(e.target.value)}>
             <option value="private">私有</option>
             <option value="public">公开</option>
-          </select>
+          </Select>
         </Field>
+        <Check
+          label="继承系统图片处理策略"
+          checked={!custom}
+          onChange={(e) => setCustom(!e.target.checked)}
+        />
+        {custom && <ProcessingEditor value={policy} onChange={setPolicy} />}
         <Button disabled={action.pending}>{action.pending ? '正在提交…' : '创建文件夹'}</Button>
         <ActionFeedback action={action} />
       </form>
@@ -847,8 +1007,7 @@ function FolderApiPanel({ folder }: { folder: any }) {
     </div>
   );
 }
-function FolderPanel({ folder, folders, storages, tab, reload, leave }: any) {
-  const confirm = useConfirm();
+function FolderPanel({ folder, folders, storages, tab, reload, deleteFolder, deleting }: any) {
   const [draft, setDraft] = useState<any>({}),
     action = useAction();
   useEffect(() => {
@@ -904,14 +1063,14 @@ function FolderPanel({ folder, folders, storages, tab, reload, leave }: any) {
               </div>
               <div className="permission-field">
                 <Field label="文件夹自身权限">
-                  <select
+                  <Select
                     disabled={!!folder.system}
                     value={draft.visibility ?? 'private'}
                     onChange={(e) => setDraft({ ...draft, visibility: e.target.value })}
                   >
                     <option value="private">私有（仅授权访问）</option>
                     <option value="public">公开（任何人可访问）</option>
-                  </select>
+                  </Select>
                 </Field>
               </div>
               {folder.count != null && (
@@ -929,7 +1088,7 @@ function FolderPanel({ folder, folders, storages, tab, reload, leave }: any) {
                 只影响后续上传，不移动已有图片。授权的请求显式指定存储时优先使用请求值。
               </p>
               <Field label="文件夹默认存储">
-                <select
+                <Select
                   value={draft.storageId ?? ''}
                   onChange={(e) => setDraft({ ...draft, storageId: e.target.value || null })}
                 >
@@ -941,7 +1100,7 @@ function FolderPanel({ folder, folders, storages, tab, reload, leave }: any) {
                         {s.name}
                       </option>
                     ))}
-                </select>
+                </Select>
               </Field>
             </>
           ) : (
@@ -987,14 +1146,14 @@ function FolderPanel({ folder, folders, storages, tab, reload, leave }: any) {
               </div>
               <div>
                 <Field label="上级文件夹">
-                  <select
+                  <Select
                     disabled={!!folder.system}
                     value={draft.parentId ?? ''}
                     onChange={(e) => setDraft({ ...draft, parentId: e.target.value || null })}
                   >
                     <option value="">顶级文件夹</option>
                     <FolderOptions folders={folders} exclude={folder.id} />
-                  </select>
+                  </Select>
                 </Field>
                 <Field label="排序值">
                   <input
@@ -1042,15 +1201,8 @@ function FolderPanel({ folder, folders, storages, tab, reload, leave }: any) {
           <p>仅可删除空文件夹，回收站中的图片也计入占用。</p>
           <Button
             variant="destructive"
-            disabled={action.pending}
-            onClick={async () => {
-              if (await confirm(`删除空文件夹“${folder.name}”？`))
-                void action.run(async () => {
-                  await api(`admin/folders/${folder.id}`, json('DELETE'));
-                  leave();
-                  await reload();
-                });
-            }}
+            disabled={action.pending || deleting}
+            onClick={deleteFolder}
           >
             删除文件夹
           </Button>
@@ -1187,21 +1339,21 @@ function ImageEditor({ image, close, folders, reload }: any) {
             <h4 className="form-section">归属与权限</h4>
             <div className="form-grid">
               <Field label="所属文件夹">
-                <select
+                <Select
                   value={draft.folderId ?? ''}
                   onChange={(e) => setDraft({ ...draft, folderId: e.target.value })}
                 >
                   <FolderOptions folders={folders} />
-                </select>
+                </Select>
               </Field>
               <Field label="自身权限">
-                <select
+                <Select
                   value={draft.visibility ?? 'private'}
                   onChange={(e) => setDraft({ ...draft, visibility: e.target.value })}
                 >
                   <option value="private">私有</option>
                   <option value="public">公开</option>
-                </select>
+                </Select>
               </Field>
             </div>
             <h4 className="form-section">内容</h4>
@@ -1352,8 +1504,8 @@ function UploadModal({ open, close, folders, current, reload }: any) {
       onOpenChange={(value) => {
         if (!value) close();
       }}
-      title="把图片，放到对的位置。"
-      description="支持分片续传，关闭窗口后可重新选择原文件恢复。"
+      title="上传图片"
+      description="添加文件后立即上传。若上传中断，可重新选择原文件续传。"
     >
       <UploadCenter folders={folders} current={current} onComplete={reload} />
     </Modal>
@@ -1363,10 +1515,16 @@ export function Trash() {
   const confirm = useConfirm();
   const notice = useNotice();
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState(''),
+    [folderId, setFolderId] = useState('');
+  const filtered = !!(search || folderId);
+  const filters = new URLSearchParams();
+  if (search) filters.set('search', search);
+  if (folderId) filters.set('folderId', folderId);
   const { data, error, loading, reload, refreshError, refreshing } = useData(
-    `admin/images?trash=true&page=${page}`,
+    `admin/images?trash=true&page=${page}${filtered ? '&' + filters.toString() : ''}`,
   );
-  const folders = useData('admin/folders');
+  const { folders } = useWorkspace();
   const action = useAction();
   const [selected, setSelected] = useState<string[]>([]);
   const [preview, setPreview] = useState<any>();
@@ -1390,8 +1548,7 @@ export function Trash() {
   }, [data, page]);
   const refresh = async () => {
     setSelected([]);
-    await reload();
-    window.dispatchEvent(new Event('trash-changed'));
+    await Promise.all([reload(), folders.reload()]);
   };
   const relativeTime = (ts: number) => {
     const now = new Date(),
@@ -1510,16 +1667,46 @@ export function Trash() {
         title="回收站"
         description="删除后即停止对外提供访问，但继续占用存储。恢复前请确认目标文件夹权限。"
       />
+      <div className="toolbar">
+        <input
+          type="search"
+          disabled={busy}
+          aria-label="搜索回收站"
+          placeholder="搜索图片名称或标签"
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+          }}
+        />
+        <Select
+          disabled={busy}
+          aria-label="按原文件夹筛选"
+          value={folderId}
+          onChange={(e) => {
+            setFolderId(e.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">所有文件夹</option>
+          <FolderOptions folders={folders.data?.items ?? []} />
+        </Select>
+      </div>
       <QueryFeedback query={{ error: refreshError, refreshing, reload: refresh }} />
       <ActionFeedback action={action} />
       {!!items.length && data?.total != null && data?.totalSize != null && data.total > 0 && (
         <div className="trash-summary">
           <span>
-            共 {data.total} 张 · 合计 {bytes(data.totalSize)} · 不会自动清理，需手动彻底删除
+            {filtered ? '匹配' : '共'} {data.total} 张 · 回收站总计 {bytes(data.totalSize)} ·
+            不会自动清理，需手动彻底删除
           </span>
-          <Button variant="ghost" disabled={busy} onClick={() => void emptyTrash()}>
-            {clearProgress ? `正在删除 ${clearProgress.done}/${clearProgress.total}` : '清空回收站'}
-          </Button>
+          {!filtered && (
+            <Button variant="ghost" disabled={busy} onClick={() => void emptyTrash()}>
+              {clearProgress
+                ? `正在删除 ${clearProgress.done}/${clearProgress.total}`
+                : '清空回收站'}
+            </Button>
+          )}
         </div>
       )}
       {selected.length > 0 && (
@@ -1659,8 +1846,21 @@ export function Trash() {
       ) : (
         <div className="empty">
           <Trash2 size={36} />
-          <h3>回收站是空的。</h3>
-          <p>删除的图片会先保留在这里。</p>
+          <h3>{filtered ? '没有符合条件的资源' : '回收站是空的。'}</h3>
+          {filtered ? (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setSearch('');
+                setFolderId('');
+                setPage(1);
+              }}
+            >
+              清除筛选
+            </Button>
+          ) : (
+            <p>删除的图片会先保留在这里。</p>
+          )}
           <Button asChild variant="secondary">
             <Link to="/admin/folders">去资源文件夹</Link>
           </Button>

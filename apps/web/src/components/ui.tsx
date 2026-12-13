@@ -25,6 +25,38 @@ export const Button = React.forwardRef<
   const Comp = asChild ? Slot : 'button';
   return <Comp className={cn(variants({ variant }), className)} ref={ref} {...props} />;
 });
+export function Select({ children, onKeyDown, ...props }: React.ComponentProps<'select'>) {
+  function handleKeyDown(event: React.KeyboardEvent<HTMLSelectElement>) {
+    onKeyDown?.(event);
+    const select = event.currentTarget;
+    // A closed base-select otherwise scrolls the page on Home/End.
+    if (
+      (event.key !== 'Home' && event.key !== 'End') ||
+      event.defaultPrevented ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.target !== select ||
+      !CSS.supports('appearance: base-select') ||
+      select.matches(':open')
+    )
+      return;
+    event.preventDefault();
+    const options = select.querySelectorAll<HTMLOptionElement>('option:enabled');
+    const next = options[event.key === 'Home' ? 0 : options.length - 1];
+    if (!next || next.selected) return;
+    select.selectedIndex = next.index;
+    select.dispatchEvent(new Event('input', { bubbles: true }));
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  return (
+    <select {...props} onKeyDown={handleKeyDown}>
+      <button type="button">{React.createElement('selectedcontent')}</button>
+      {children}
+    </select>
+  );
+}
 export function Pagination({
   total,
   page,
@@ -81,6 +113,17 @@ export function Modal({
   cancelFocus?: boolean;
 }) {
   const opener = React.useRef<HTMLElement | null>(null);
+  React.useEffect(() => {
+    if (!open) return;
+    // Let the native picker consume Escape before Radix's document listener closes the dialog.
+    const handlePickerEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && event.target instanceof HTMLOptionElement) {
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener('keydown', handlePickerEscape, true);
+    return () => window.removeEventListener('keydown', handlePickerEscape, true);
+  }, [open]);
   return (
     <DialogPrimitive.Root
       open={open}

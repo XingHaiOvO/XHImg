@@ -73,7 +73,7 @@ export function ProcessingSettings() {
           <ActionFeedback action={action} />
           <div className="settings-action-buttons">
             <Button type="submit" disabled={action.pending}>
-              {action.pending ? '正在提交…' : '保存处理策略'}
+              {action.pending ? '正在提交…' : '保存更改'}
             </Button>
           </div>
         </div>
@@ -112,7 +112,7 @@ export function AISettings() {
     <>
       <div className="section-heading">
         <div>
-          <h2>AI 模型</h2>
+          <h2>AI 视觉模型</h2>
           <p className="muted">发送预览图至模型，分类只使用已允许的文件夹，不修改图片公开性。</p>
         </div>
         <Button form="ai-settings" type="submit" disabled={action.pending}>
@@ -270,9 +270,7 @@ export function AISettings() {
             >
               保存并测试模型
             </Button>
-            <Button disabled={action.pending}>
-              {action.pending ? '正在提交…' : '保存模型配置'}
-            </Button>
+            <Button disabled={action.pending}>{action.pending ? '正在提交…' : '保存更改'}</Button>
           </div>
         </div>
       </form>

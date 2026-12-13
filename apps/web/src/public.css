@@ -7,6 +7,7 @@
   --blue: #2265ea;
   --line: #e3e9f2;
   --soft: #edf4ff;
+  --blue-soft: var(--soft);
   --green: #08856c;
   --shadow: 0 4px 18px #14295a09;
   --mist: 236, 247, 255;
@@ -690,103 +691,6 @@
   width: auto;
   min-width: 156px;
   max-width: 220px;
-  text-overflow: ellipsis;
-  transition:
-    border-color 0.18s,
-    box-shadow 0.18s;
-}
-.filters select > button {
-  display: none;
-}
-.filters select:hover {
-  border-color: color-mix(in srgb, var(--blue) 40%, var(--line));
-}
-.filters select:focus-visible {
-  outline: 2px solid var(--blue);
-  outline-offset: 2px;
-}
-@supports (appearance: base-select) {
-  .filters select,
-  .filters select::picker(select) {
-    appearance: base-select;
-  }
-  .filters select {
-    align-items: center;
-    gap: 12px;
-  }
-  .filters select > button {
-    display: block;
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    text-align: left;
-  }
-  .filters select::picker-icon {
-    content: '';
-    width: 7px;
-    height: 7px;
-    flex: none;
-    margin: -3px 2px 0 auto;
-    border: solid var(--sub);
-    border-width: 0 1.5px 1.5px 0;
-    transform: rotate(45deg);
-  }
-  .filters select:open {
-    outline: none;
-    border-color: var(--blue);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 12%, transparent);
-  }
-  .filters select:open::picker-icon {
-    border-color: var(--blue);
-    transform: translateY(3px) rotate(225deg);
-  }
-  .filters select::picker(select) {
-    margin-block: 6px;
-    min-width: max(156px, anchor-size(width));
-    max-width: min(300px, 92vw);
-    max-height: min(332px, 48dvh);
-    padding: 5px;
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    background: var(--card);
-    color: var(--ink);
-    box-shadow:
-      0 10px 32px #0b214923,
-      0 2px 6px #0b21490a;
-    scrollbar-width: thin;
-    overscroll-behavior: contain;
-  }
-  .filters option {
-    min-height: 38px;
-    padding: 8px 11px;
-    gap: 12px;
-    border-radius: 9px;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    cursor: pointer;
-  }
-  .filters option:hover {
-    background: var(--bg);
-  }
-  .filters option:focus-visible:not(:checked) {
-    outline: 1px solid var(--blue);
-    outline-offset: -1px;
-  }
-  .filters option:checked {
-    outline: none;
-    background: var(--soft);
-    color: var(--blue);
-    font-weight: 600;
-  }
-  .filters option::checkmark {
-    order: 1;
-    margin-left: auto;
-    color: var(--blue);
-  }
 }
 .gallery-search {
   flex: 1;
@@ -1676,12 +1580,6 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .filters select::picker-icon {
-    transition: transform 0.2s var(--ease);
-  }
-  .filters select:open::picker(select) {
-    animation: unfold 0.18s var(--ease);
-  }
   .public-site,
   .home-banner,
   .public-site .code-block,

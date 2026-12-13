@@ -1,4 +1,4 @@
-import { createElement, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Shuffle,
@@ -16,7 +16,7 @@ import {
   Play,
 } from 'lucide-react';
 import { api, useData, useNotice, copy, absolute } from './api';
-import { Pagination, Button, Busy, Modal } from './components/ui';
+import { Select, Pagination, Button, Busy, Modal } from './components/ui';
 import type { ImageInfo } from '../../../packages/shared/src/index';
 import { GalleryViewer, VideoPreview, MediaDetails } from './GalleryViewer';
 import { useThumbnailSource, useImageSource } from './image-links';
@@ -624,22 +624,21 @@ export function Gallery() {
             }}
           />
         </label>
-        <select
+        <Select
           aria-label="筛选文件夹"
           value={folder}
           onChange={(e) => {
             updateParams({ folderId: e.target.value, search, page: '1' });
           }}
         >
-          <button type="button">{createElement('selectedcontent')}</button>
           <option value="">所有文件夹</option>
           {folders.data?.items.map((f) => (
             <option key={f.id} value={f.id}>
               {f.name}
             </option>
           ))}
-        </select>
-        <select
+        </Select>
+        <Select
           aria-label="筛选媒体类型"
           value={mediaType}
           onChange={(e) => updateParams({ mediaType: e.target.value, search, page: '1' })}
@@ -647,8 +646,8 @@ export function Gallery() {
           <option value="">图片和视频</option>
           <option value="image">仅图片</option>
           <option value="video">仅视频</option>
-        </select>
-        <select
+        </Select>
+        <Select
           aria-label="图片排序"
           value={sort}
           onChange={(e) => {
@@ -658,7 +657,7 @@ export function Gallery() {
           <option value="newest">最新上传</option>
           <option value="oldest">最早上传</option>
           <option value="name">按名称</option>
-        </select>
+        </Select>
         {(folder || search || filter || mediaType) && (
           <Button
             variant="ghost"
