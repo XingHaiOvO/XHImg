@@ -21,7 +21,7 @@ import type { ImageInfo } from '../../../packages/shared/src/index';
 import { GalleryViewer } from './GalleryViewer';
 import { useThumbnailSource } from './image-links';
 import { useSiteSettings } from './site-settings';
-import { animateEntrance } from './motion';
+import { animateEntrance, useActiveMarker } from './motion';
 
 type PublicService = {
   id: string;
@@ -678,6 +678,7 @@ export function Gallery() {
   );
 }
 export function Docs() {
+  const marker = useActiveMarker();
   const [params, setParams] = useSearchParams();
   const { data } = useData<{ items: PublicService[] }>('public/services');
   const requested = params.get('endpoint') ?? '';
@@ -761,6 +762,7 @@ export function Docs() {
               {services.map((service) => (
                 <button
                   key={service.id}
+                  ref={service.url === safeEndpoint ? marker : undefined}
                   aria-pressed={service.url === safeEndpoint}
                   onClick={() => setParams({ endpoint: service.url }, { replace: true })}
                 >
@@ -923,7 +925,7 @@ function Code({ text }: { text: string }) {
         <CopyButton className="icon" label="复制代码" value={text} success="已复制" />
       </div>
       <pre tabIndex={0} aria-label="示例代码">
-        <code>
+        <code key={text}>
           {tokens.map((token, index) => {
             if (isUrl(token))
               return (

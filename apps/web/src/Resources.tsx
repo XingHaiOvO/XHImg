@@ -46,6 +46,7 @@ import {
 } from './components/ui';
 import { Thumbnail } from './Public';
 import { FolderOptions, FolderTree, folderColor, folderRows, useWorkspace } from './AdminFolders';
+import { useActiveMarker } from './motion';
 import { GalleryViewer, type ViewerSelection } from './GalleryViewer';
 import type { ImageInfo } from '../../../packages/shared/src/index';
 
@@ -381,6 +382,8 @@ export function Resources() {
     [preview, setPreview] = useState<ViewerSelection>(),
     [editor, setEditor] = useState<any>(),
     [moveTarget, setMoveTarget] = useState('');
+  const folderMarker = useActiveMarker();
+  const viewMarker = useActiveMarker();
   const [treeOpen, setTreeOpen] = useState(false);
   const [showAllFolders, setShowAllFolders] = useState(false);
   const [migrationOpen, setMigrationOpen] = useState(false),
@@ -563,6 +566,7 @@ export function Resources() {
               {folderTabs.map(([t, Icon]) => (
                 <button
                   role="tab"
+                  ref={tab === t ? folderMarker : undefined}
                   aria-selected={tab === t}
                   key={t}
                   className={tab === t ? 'active' : ''}
@@ -651,12 +655,18 @@ export function Resources() {
                   <div className="segmented">
                     <button
                       aria-label="网格视图"
+                      ref={!list ? viewMarker : undefined}
                       aria-pressed={!list}
                       onClick={() => setList(false)}
                     >
                       <LayoutGrid size={17} />
                     </button>
-                    <button aria-label="列表视图" aria-pressed={list} onClick={() => setList(true)}>
+                    <button
+                      ref={list ? viewMarker : undefined}
+                      aria-label="列表视图"
+                      aria-pressed={list}
+                      onClick={() => setList(true)}
+                    >
                       <List size={17} />
                     </button>
                   </div>

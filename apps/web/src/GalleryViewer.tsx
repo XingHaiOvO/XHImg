@@ -264,6 +264,7 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
   const pointers = useRef(new Map<number, Point>());
   const start = useRef<(Point & { blank: boolean }) | null>(null);
   const direction = useRef(0);
+  const previousFrame = useRef<DOMRect | undefined>(undefined);
   const image = items[index];
   const video = image.format === 'mp4';
   const link = useImageSource(image);
@@ -283,7 +284,34 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
     node.style.transform = `translate(${state.x}px,${state.y}px) scale(${state.zoom})`;
   }
 
-  function scale(value: number, point?: Point, smooth = false) {
+  function toggleDetails() {
+    previousFrame.current = stage.current?.querySelector('.viewer-frame')?.getBoundingClientRect();
+    setDetails(!details);
+  }
+
+  // The panel changes the space available for the photo. Ease from its previous on-screen position.
+  useLayoutEffect(() => {
+    const before = previousFrame.current;
+    previousFrame.current = undefined;
+    const area = stage.current;
+    if (!area || !before) return;
+    area.getAnimations().forEach((animation) => animation.cancel());
+    const after = area.querySelector('.viewer-frame')?.getBoundingClientRect();
+    if (!after?.width || !before.width) return;
+    const x = before.left - after.left + (before.width - after.width) / 2;
+    const y = before.top - after.top + (before.height - after.height) / 2;
+    const animation = animateEntrance(
+      area,
+      [
+        { transform: `translate(${x}px,${y}px) scale(${before.width / after.width})` },
+        { transform: 'none' },
+      ],
+      260,
+    );
+    return () => animation?.cancel();
+  }, [details]);
+
+  function scale(value: number, point?: Point, duration = 0) {
     const node = photo.current,
       area = stage.current;
     if (!node || !area) return;
@@ -292,7 +320,7 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
     const y = point ? point.clientY - bounds.top - bounds.height / 2 : 0;
     const prev = transform.current;
     const zoom = Math.max(minZoom, Math.min(maxZoom, Math.round(value * 100) / 100));
-    const from = smooth ? getComputedStyle(node).transform : '';
+    const from = duration ? getComputedStyle(node).transform : '';
     node
       .getAnimations()
       .filter((a) => a.id === 'zoom')
@@ -308,7 +336,7 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
       const animation = animateEntrance(
         node,
         [{ transform: from }, { transform: node.style.transform }],
-        230,
+        duration,
       );
       if (animation) animation.id = 'zoom';
     }
@@ -332,10 +360,14 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
       const exit = animateEntrance(
         old,
         [
-          { translate: node.style.translate || '0px' },
-          { translate: `${-direction.current * (area.clientWidth + 16)}px`, opacity: 0 },
+          { translate: node.style.translate || '0px', opacity: 1 },
+          {
+            translate: `${-direction.current * Math.min(90, area.clientWidth * 0.14)}px`,
+            scale: 0.97,
+            opacity: 0,
+          },
         ],
-        330,
+        195,
       );
       if (exit)
         void exit.finished.then(
@@ -371,8 +403,15 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
     if (!media) return;
     const animation = animateEntrance(
       media,
-      [{ translate: `${direction.current * (area.clientWidth + 16)}px` }, { translate: '0px' }],
-      330,
+      [
+        {
+          translate: `${direction.current * Math.min(110, area.clientWidth * 0.18)}px`,
+          scale: 0.975,
+          opacity: 0,
+        },
+        { translate: '0px', scale: 1, opacity: 1 },
+      ],
+      290,
     );
     return () => animation?.cancel();
   }, [index]);
@@ -384,7 +423,7 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
     const wheel = (event: WheelEvent) => {
       if (!photo.current) return;
       event.preventDefault();
-      scale(transform.current.zoom - Math.sign(event.deltaY) * 0.15, event);
+      scale(transform.current.zoom - Math.sign(event.deltaY) * 0.15, event, 110);
     };
     area.addEventListener('wheel', wheel, { passive: false });
     return () => {
@@ -445,7 +484,7 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
     const zoom = transform.current.zoom;
     if (Math.hypot(dx, dy) < 6) {
       if (zoom <= 1 && origin.blank) close();
-      else scale(zoom > 1 ? 1 : 2, e, true);
+      else scale(zoom > 1 ? 1 : 2, e, 245);
     } else if (!single && zoom <= 1 && Math.abs(dx) > Math.max(44, Math.abs(dy) * 1.4)) {
       select(index - Math.sign(dx));
     }
@@ -463,10 +502,9 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
         return;
       if (e.key === 'ArrowLeft') select(index - 1);
       else if (e.key === 'ArrowRight') select(index + 1);
-      else if (e.key === '+' || e.key === '=')
-        scale(transform.current.zoom + 0.25, undefined, true);
-      else if (e.key === '-') scale(transform.current.zoom - 0.25, undefined, true);
-      else if (e.key === '0') scale(1, undefined, true);
+      else if (e.key === '+' || e.key === '=') scale(transform.current.zoom + 0.25, undefined, 210);
+      else if (e.key === '-') scale(transform.current.zoom - 0.25, undefined, 210);
+      else if (e.key === '0') scale(1, undefined, 210);
       else return;
       e.preventDefault();
     };
@@ -479,6 +517,7 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
     <>
       {poster && (
         <img
+          key={image.id}
           className="viewer-ambient"
           alt=""
           src={poster}
@@ -489,7 +528,9 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
       <div className="viewer-details">
         <div className="viewer-heading" aria-live="polite">
           <Dialog.Title asChild>
-            <h3 title={image.name}>{image.name || (video ? '视频预览' : '图片预览')}</h3>
+            <h3 key={image.id} title={image.name}>
+              {image.name || (video ? '视频预览' : '图片预览')}
+            </h3>
           </Dialog.Title>
           <small className="viewer-meta">
             {[
@@ -508,7 +549,7 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
               aria-label="缩小"
               title="缩小 (-)"
               disabled={percent <= 20}
-              onClick={() => scale(transform.current.zoom - 0.25, undefined, true)}
+              onClick={() => scale(transform.current.zoom - 0.25, undefined, 210)}
             >
               <Minus size={18} />
             </button>
@@ -516,7 +557,7 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
               className="viewer-fit"
               aria-label="恢复适应窗口"
               title="恢复适应窗口 (0)"
-              onClick={() => scale(1, undefined, true)}
+              onClick={() => scale(1, undefined, 210)}
             >
               {percent}%
             </button>
@@ -524,7 +565,7 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
               aria-label="放大"
               title="放大 (+)"
               disabled={percent >= 400}
-              onClick={() => scale(transform.current.zoom + 0.25, undefined, true)}
+              onClick={() => scale(transform.current.zoom + 0.25, undefined, 210)}
             >
               <Plus size={18} />
             </button>
@@ -550,7 +591,7 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
             title="详情与复制链接"
             aria-controls={details ? panelId : undefined}
             aria-expanded={details}
-            onClick={() => setDetails(!details)}
+            onClick={toggleDetails}
           >
             <Info size={18} />
           </button>
@@ -578,7 +619,7 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
             folder={folder?.name}
             actions={actions?.(image)}
             close={() => {
-              setDetails(false);
+              toggleDetails();
               infoButton.current?.focus();
             }}
           />
@@ -626,7 +667,9 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
               } as React.CSSProperties
             }
           >
-            <LoaderCircle className="viewer-loading spin" size={26} aria-label="正在加载图片" />
+            <span className="viewer-loading" role="status" aria-label="正在加载图片">
+              <LoaderCircle className="spin" size={26} aria-hidden="true" />
+            </span>
             <img
               ref={photo}
               className="viewer-photo"

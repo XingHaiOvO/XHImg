@@ -1,3 +1,4 @@
+import { useActiveMarker } from './motion';
 import { useUrlTab } from './navigation';
 import { useState, useEffect, useId, useRef, lazy, Suspense } from 'react';
 import {
@@ -48,6 +49,7 @@ const StorageMigrations = lazy(() =>
   import('./StorageMigrations').then((module) => ({ default: module.StorageMigrations })),
 );
 export function SettingsPage() {
+  const marker = useActiveMarker();
   const [tab, setTab] = useUrlTab(
     ['storage', 'migrations', 'keys', 'processing', 'ai', 'site', 'security'],
     'storage',
@@ -80,6 +82,7 @@ export function SettingsPage() {
             return (
               <button
                 key={t}
+                ref={tab === t ? marker : undefined}
                 className={tab === t ? 'active' : ''}
                 aria-current={tab === t ? 'page' : undefined}
                 onClick={() => setTab(t)}
@@ -90,7 +93,7 @@ export function SettingsPage() {
             );
           })}
         </nav>
-        <div className="settings-body panel">
+        <div className="settings-body panel" key={tab}>
           {tab === 'storage' ? (
             <StorageSettings />
           ) : tab === 'migrations' ? (

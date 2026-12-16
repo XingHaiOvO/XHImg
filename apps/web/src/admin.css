@@ -233,7 +233,59 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .desktop-sidebar {
-    transition: width 0.22s var(--ease);
+    transition:
+      width 0.22s var(--ease),
+      padding-inline 0.22s var(--ease);
+  }
+  @media (min-width: 651px) {
+    .admin-main {
+      transition: margin-left 0.22s var(--ease);
+    }
+  }
+  .workspace
+    :is(
+      .settings-body,
+      .manual-classification,
+      .organization-upload,
+      .folder-panel,
+      .review-panel
+    ) {
+    animation: selection-in 220ms var(--ease);
+  }
+  .workspace :is(.image-grid, .admin-services, .recent-grid) > :nth-child(-n + 8) {
+    --rise: 8px;
+    animation: reveal 240ms var(--ease) backwards;
+  }
+  .workspace :is(.image-grid, .admin-services, .recent-grid) > :nth-child(n + 2):nth-child(-n + 4) {
+    animation-delay: 32ms;
+  }
+  .workspace :is(.image-grid, .admin-services, .recent-grid) > :nth-child(n + 5):nth-child(-n + 8) {
+    animation-delay: 64ms;
+  }
+  .workspace .image-card.selected input:checked {
+    animation: check-in 210ms var(--ease);
+  }
+  .selected-strip > div,
+  .upload-queue > div,
+  .organization-batch {
+    animation: selection-in 180ms var(--ease);
+  }
+  .manual-model summary > svg:last-child,
+  .dropzone > svg {
+    transition: transform 200ms var(--ease);
+  }
+  .upload-center .dropzone.dragging > svg {
+    transform: translateY(-5px) scale(1.08);
+  }
+  :is(.dialog-switches, .settings-form, .folder-create-policy, .service-editor-footer) .check input,
+  .service-toggle i {
+    transition: background-color 0.2s var(--ease);
+  }
+  :is(.dialog-switches, .settings-form, .folder-create-policy, .service-editor-footer)
+    .check
+    input::before,
+  .service-toggle i::before {
+    transition: transform 0.22s var(--ease);
   }
   .sidebar nav a,
   .tree-item,
@@ -249,6 +301,14 @@
   }
   .workspace .image-thumb:hover img {
     transform: scale(1.035);
+  }
+}
+@keyframes check-in {
+  0% {
+    scale: 0.84;
+  }
+  60% {
+    scale: 1.1;
   }
 }
 .workspace .overview-hero {
@@ -475,11 +535,13 @@
   height: 38px;
 }
 .folder-tabs {
+  overflow-y: hidden;
   margin-bottom: 18px;
   gap: 26px;
 }
 .folder-tabs button {
-  padding: 12px 4px;
+  border-bottom: 0;
+  padding: 12px 4px 14px;
   gap: 7px;
   font-size: 14px;
 }
@@ -599,9 +661,7 @@
   min-height: 32px;
 }
 .segmented button[aria-pressed='true'] {
-  background: var(--surface);
   color: var(--blue);
-  box-shadow: 0 2px 6px #18326612;
   font-weight: 600;
 }
 .segmented button:hover,
@@ -847,7 +907,7 @@
   > .check
   input:checked:before,
 .service-toggle[aria-checked='true'] i:before {
-  left: 17px;
+  transform: translateX(14px);
 }
 .admin-service .endpoint {
   display: flex;
@@ -954,9 +1014,7 @@ html[data-theme='dark'] .organization-page {
   color: var(--muted);
 }
 .organization-switch button.active {
-  background: var(--surface);
   color: var(--blue);
-  box-shadow: 0 1px 4px #152c5214;
 }
 .organization-model {
   color: var(--muted);
@@ -1198,7 +1256,7 @@ html[data-theme='dark'] .organization-page {
   flex: none;
 }
 .manual-model details[open] summary > svg:last-child {
-  transform: rotate(180deg);
+  transform: scaleY(-1);
 }
 .manual-model details {
   max-height: 180px;
@@ -2206,7 +2264,7 @@ html[data-theme='dark'] .organization-page {
   .folder-tabs button {
     flex: 1;
     justify-content: center;
-    padding: 10px 0;
+    padding: 10px 0 12px;
     font-size: 13px;
   }
   .folder-browser {

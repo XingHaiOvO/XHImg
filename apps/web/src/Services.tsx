@@ -29,6 +29,7 @@ import {
 } from './components/ui';
 import { PageHeading } from './Resources';
 import { Thumbnail } from './Public';
+import { useActiveMarker } from './motion';
 import { GalleryViewer } from './GalleryViewer';
 import { useWorkspace, folderRows } from './AdminFolders';
 
@@ -97,6 +98,7 @@ function ServiceCover({
   );
 }
 export function Services() {
+  const marker = useActiveMarker();
   const services = useData('admin/random-services'),
     { folders } = useWorkspace(),
     [status, setStatus] = useState('全部'),
@@ -138,7 +140,12 @@ export function Services() {
       <div className="service-filters">
         <div className="segmented">
           {['全部', '已启用', '已停用'].map((label) => (
-            <button key={label} aria-pressed={label === status} onClick={() => setStatus(label)}>
+            <button
+              key={label}
+              ref={label === status ? marker : undefined}
+              aria-pressed={label === status}
+              onClick={() => setStatus(label)}
+            >
               {label}
               <small>{items.filter((s: any) => matches(s, label)).length}</small>
             </button>

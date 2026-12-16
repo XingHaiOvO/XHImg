@@ -262,12 +262,14 @@
   height: 36px;
   border-radius: 9px;
 }
+.public-site .tabs [aria-pressed='true'] {
+  color: var(--blue);
+}
 .public-site .icon:hover,
 .public-site #themes button:hover,
 .public-site #themes [aria-pressed='true'],
 .public-site aside a:hover,
-.public-site aside a[aria-current='location'],
-.public-site .tabs [aria-pressed='true'] {
+.public-site aside a[aria-current='location'] {
   background: var(--soft);
   color: var(--blue);
 }
@@ -762,7 +764,8 @@
   height: 100dvh;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
-  overflow: hidden;
+  /* Focusing a thumbnail must only scroll its strip, never the ambient backdrop. */
+  overflow: clip;
   color: #fff;
   font-variant-numeric: tabular-nums;
 }
@@ -908,7 +911,7 @@
   display: grid;
   place-items: center;
   container-type: size;
-  overflow: hidden;
+  overflow: clip;
   min-height: 0;
   min-width: 0;
   touch-action: none;
@@ -1030,6 +1033,7 @@
   outline-offset: 4px;
 }
 .viewer-panel {
+  z-index: 2;
   --text: white;
   --muted: var(--quiet);
   --bg: #ffffff10;
@@ -1295,7 +1299,6 @@
   }
   .viewer-panel {
     grid-area: 2 / 1 / 3 / -1;
-    z-index: 2;
     background: #101826fa;
   }
 }
@@ -1311,7 +1314,8 @@
   .viewer-next {
     transition:
       background-color 0.18s,
-      color 0.18s;
+      color 0.18s,
+      scale 0.15s var(--ease);
   }
 }
 .docs-page .tabs {
@@ -1754,6 +1758,20 @@
     padding: 7px;
   }
 }
+@keyframes viewer-panel-in {
+  from {
+    opacity: 0;
+    transform: var(--panel-start);
+  }
+}
+@keyframes thumb-select {
+  from {
+    scale: 0.92;
+  }
+  65% {
+    scale: 1.025;
+  }
+}
 @keyframes icon-turn {
   from {
     transform: scale(0.55) rotate(-55deg);
@@ -1828,7 +1846,40 @@
     animation: overlay-out 155ms ease-in forwards;
   }
   .viewer-panel {
-    animation: unfold 0.2s var(--ease);
+    --panel-start: translateX(20px);
+    animation: viewer-panel-in 0.24s var(--ease) backwards;
+  }
+  @media (max-width: 680px) {
+    .viewer-panel {
+      --panel-start: translateY(16px);
+    }
+  }
+  .viewer-panel-body,
+  .viewer-heading h3 {
+    animation: selection-in 210ms var(--ease);
+  }
+  .viewer-ambient {
+    animation: overlay-in 380ms var(--ease);
+  }
+  .viewer-strip [aria-current] {
+    animation: thumb-select 260ms var(--ease);
+  }
+  .viewer :is(.viewer-tools, .viewer-zoom, .viewer-panel-heading) button:enabled:active,
+  .viewer :is(.viewer-open, .viewer-next, .viewer-prev):active {
+    scale: 0.94;
+  }
+  .viewer .viewer-copy:hover svg {
+    transform: rotate(-8deg);
+  }
+  .viewer .viewer-tools .viewer-copy svg {
+    transition: transform 0.2s var(--ease);
+  }
+  .viewer .viewer-tools .viewer-info[aria-expanded='true'] svg {
+    animation: icon-turn 0.25s var(--ease);
+  }
+  .public-site .code-block pre code {
+    display: block;
+    animation: selection-in var(--motion-layer) var(--ease);
   }
   .public-site .theme-toggle svg,
   .public-site .refresh-all svg,

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 
 export function animateEntrance(
   element: HTMLElement,
@@ -25,6 +25,30 @@ export function animateEntrance(
   return animation;
 }
 
+// Move only the highlight. Labels, focus rings and pointer targets stay in place.
+export function useActiveMarker() {
+  const previous = useRef<HTMLButtonElement | null>(null);
+  const running = useRef<Animation | undefined>(undefined);
+  return useCallback((button: HTMLButtonElement | null) => {
+    running.current?.cancel();
+    if (!button) return;
+    const from = previous.current;
+    previous.current = button;
+    if (!from || from === button || from.parentElement !== button.parentElement) return;
+    const a = from.getBoundingClientRect(),
+      b = button.getBoundingClientRect();
+    if (!a.width || !b.width || Math.abs(a.top - b.top) > 2) return;
+    const x = a.left - b.left + (a.width - b.width) / 2;
+    running.current = animateEntrance(
+      button,
+      [{ transform: `translateX(${x}px) scaleX(${a.width / b.width})` }, { transform: 'none' }],
+      260,
+      0,
+      '::before',
+    );
+  }, []);
+}
+
 export function useRouteEntrance<T extends HTMLElement>(pathname: string) {
   const content = useRef<T>(null);
   const previousPath = useRef(pathname);
@@ -35,10 +59,10 @@ export function useRouteEntrance<T extends HTMLElement>(pathname: string) {
     const animation = animateEntrance(
       content.current,
       [
-        { opacity: 0.65, transform: 'translateY(6px)' },
+        { opacity: 0.55, transform: 'translateY(9px)' },
         { opacity: 1, transform: 'none' },
       ],
-      180,
+      230,
     );
     return () => animation?.cancel();
   }, [pathname]);

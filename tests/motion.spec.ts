@@ -174,6 +174,45 @@ test('gallery and admin overlays preserve keyboard focus with and without motion
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
+test('rapid image switches and interrupted zoom settle on the selected photo', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const items = [image, { ...image, id: 'second', name: '第二张' }];
+  await page.route('**/motion-picture.svg', (route) =>
+    route.fulfill({ contentType: 'image/svg+xml', body: picture }),
+  );
+  await page.route('**/api/v1/public/images?*', (route) =>
+    route.fulfill({ json: { items, total: items.length } }),
+  );
+  await page.goto('/gallery');
+  const tile = page.getByRole('button', { name: '查看图片：测试图片' }).first();
+  await tile.click();
+  const viewer = page.getByRole('dialog');
+  await expect(viewer.getByRole('img')).toHaveAttribute('data-loaded', 'true');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  await expect(viewer).toHaveAccessibleName('第二张');
+  await viewer
+    .getByRole('button', { name: '切换至 第二张' })
+    .evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'center' }));
+  await expect(viewer.getByRole('button', { name: '关闭', exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(viewer.getByRole('img')).toHaveAttribute('data-loaded', 'true');
+  await page.keyboard.press('+');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(viewer.locator('.outgoing')).toHaveCount(0);
+  const photo = viewer.getByRole('img');
+  await expect
+    .poll(() => photo.evaluate((el) => el.getBoundingClientRect().width / el.clientWidth))
+    .toBeCloseTo(1.25);
+  await viewer.getByRole('button', { name: '详情与复制链接' }).click();
+  await expect(viewer.getByRole('button', { name: '复制直链' })).toBeInViewport();
+  await expect
+    .poll(() => viewer.evaluate((el) => el.getAnimations({ subtree: true }).length))
+    .toBe(0);
+  await page.keyboard.press('Escape');
+  await expect(tile).toBeFocused();
+});
+
 test('route, selection and notice motion leaves navigation and controls available', async ({
   page,
 }) => {

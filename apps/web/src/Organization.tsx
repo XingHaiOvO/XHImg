@@ -32,6 +32,7 @@ import { Select, Pagination, QueryFeedback, Button, Busy } from './components/ui
 import { PageHeading } from './Resources';
 import { UploadCenter } from './components/UploadCenter';
 import { Thumbnail } from './Public';
+import { useActiveMarker } from './motion';
 import { GalleryViewer, type ViewerSelection } from './GalleryViewer';
 import { ManualClassification } from './ManualClassification';
 const states = [
@@ -64,6 +65,7 @@ function TaskStatus({ status }: { status: string }) {
 }
 
 export function Organization() {
+  const marker = useActiveMarker();
   const [tab, setTab] = useUrlTab(
       ['upload', 'manual', 'pending', 'running', 'completed', 'unmatched', 'failed', 'all'],
       'upload',
@@ -205,6 +207,7 @@ export function Organization() {
             return (
               <button
                 key={key}
+                ref={current ? marker : undefined}
                 className={current ? 'active' : ''}
                 aria-current={current ? 'page' : undefined}
                 onClick={() => setTab(key)}

@@ -2413,6 +2413,40 @@ summary {
   .modal-content[data-state='open'] {
     animation: dialog-in var(--motion-layer) var(--ease) backwards;
   }
+  .modal-content[data-state='open'] .modal-footer {
+    animation: selection-in 185ms var(--ease) 55ms backwards;
+  }
+  .modal-close {
+    transition:
+      background-color var(--motion-control),
+      color var(--motion-control);
+  }
+  .modal-close svg {
+    transition: transform var(--motion-layer) var(--ease);
+  }
+  .modal-close:enabled:is(:hover, :focus-visible) svg {
+    transform: rotate(90deg);
+  }
+  .modal-content :is(input:not([type='checkbox']), textarea, select) {
+    transition:
+      box-shadow var(--motion-control),
+      border-color var(--motion-control);
+  }
+  .modal-content .form-error {
+    animation: selection-in 160ms var(--ease);
+  }
+  .settings-gallery-choice img {
+    transition: scale var(--motion-layer) var(--ease);
+  }
+  .settings-gallery-choice:is(:hover, :focus-visible) img {
+    scale: 1.02;
+  }
+  .settings-gallery-grid {
+    animation: selection-in 200ms var(--ease);
+  }
+  .settings-modal-form .modal-range {
+    animation: selection-in 190ms var(--ease);
+  }
   .sidebar.mobile-sidebar[data-state='open'] {
     animation: drawer-in var(--motion-layer) var(--ease) backwards;
   }
@@ -2429,7 +2463,7 @@ summary {
 @keyframes image-reveal {
   from {
     opacity: 0;
-    transform: scale(1.035);
+    scale: 1.025;
   }
 }
 @keyframes overlay-in {
@@ -2445,7 +2479,7 @@ summary {
 @keyframes dialog-in {
   from {
     opacity: 0;
-    transform: translate(-50%, calc(-50% + 12px));
+    transform: translate(-50%, calc(-50% + 9px)) scale(0.985);
   }
 }
 @keyframes drawer-in {
@@ -3513,7 +3547,30 @@ html[data-theme='dark'] .image-editor .status-pill.completed i {
 }
 .settings-nav button[aria-current='page'] {
   color: var(--blue);
+  background: transparent;
+}
+:is(.settings-nav, .organization-switch, .segmented, .folder-tabs, .docs-page .tabs) > button {
+  position: relative;
+  isolation: isolate;
+}
+:where(.settings-nav, .organization-switch, .segmented, .folder-tabs, .docs-page .tabs)
+  > button:is(.active, [aria-pressed='true'])::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
   background: var(--blue-soft);
+  border-radius: inherit;
+}
+:is(.organization-switch, .segmented) > button:is(.active, [aria-pressed='true'])::before {
+  background: var(--surface);
+  box-shadow: 0 2px 6px #18326612;
+}
+.tabs.folder-tabs > button.active::before {
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--blue);
 }
 .workspace .settings-layout .panel.settings-body {
   padding: var(--settings-pad);
