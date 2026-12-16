@@ -10,12 +10,21 @@ import {
   LayoutGrid,
   List,
   FolderPlus,
+  Folder,
+  ChevronUp,
+  ChevronDown,
+  ArrowUp,
+  Code2,
+  Search,
+  Settings2,
+  ShieldCheck,
   FolderOpen,
   Upload,
   Images,
   LockKeyhole,
   Globe,
   Trash2,
+  RotateCcw,
   Copy,
   RefreshCw,
   ArrowUpRight,
@@ -35,11 +44,11 @@ import {
   Modal,
   Busy,
 } from './components/ui';
-import { Thumbnail, Preview } from './Public';
+import { Thumbnail } from './Public';
 import { FolderOptions, FolderTree, folderColor, folderRows, useWorkspace } from './AdminFolders';
-import { GalleryViewer } from './GalleryViewer';
+import { GalleryViewer, type ViewerSelection } from './GalleryViewer';
 import type { ImageInfo } from '../../../packages/shared/src/index';
-type Viewer = { items: ImageInfo[]; initialIndex: number };
+
 import { useImageSource } from './image-links';
 import { UploadCenter } from './components/UploadCenter';
 import { ProcessingEditor, processingDefaults } from './components/ProcessingEditor';
@@ -74,7 +83,7 @@ function relativeTime(timestamp: number) {
 export function Overview() {
   const { folders, username, createFolder } = useWorkspace();
   const [upload, setUpload] = useState(false),
-    [viewer, setViewer] = useState<Viewer>();
+    [viewer, setViewer] = useState<ViewerSelection>();
   const rows = folderRows(folders.data?.items ?? []);
   const today = new Date(),
     hour = today.getHours();
@@ -345,6 +354,14 @@ export function Overview() {
     </>
   );
 }
+const folderTabs = [
+  ['图片', Images],
+  ['API', Code2],
+  ['权限', ShieldCheck],
+  ['存储', HardDrive],
+  ['设置', Settings2],
+] as const;
+
 export function Resources() {
   const confirm = useConfirm();
   const [searchParams, setSearchParams] = useSearchParams(),
@@ -361,10 +378,11 @@ export function Resources() {
     [visibility, setVisibility] = useState(''),
     [sort, setSort] = useState(''),
     [uploadOpen, setUploadOpen] = useState(false),
-    [preview, setPreview] = useState<Viewer>(),
+    [preview, setPreview] = useState<ViewerSelection>(),
     [editor, setEditor] = useState<any>(),
     [moveTarget, setMoveTarget] = useState('');
   const [treeOpen, setTreeOpen] = useState(false);
+  const [showAllFolders, setShowAllFolders] = useState(false);
   const [migrationOpen, setMigrationOpen] = useState(false),
     navigate = useNavigate();
   const action = useAction();
@@ -383,6 +401,7 @@ export function Resources() {
     setSelected([]);
     setTab('图片');
     setTreeOpen(false);
+    setShowAllFolders(false);
   }, [folderId]);
   const imageParams = new URLSearchParams({ folderId, search: filter, page: String(page) });
   if (mediaType) imageParams.set('mediaType', mediaType);
@@ -440,7 +459,11 @@ export function Resources() {
         await folders.reload();
       });
   }
-  const children = allFolders.filter((item) => item.parent_id === folderId);
+  const folderList = folderRows(allFolders);
+  const children = folderList
+    .map(({ folder }, i) => ({ folder, color: folderColor(i) }))
+    .filter(({ folder }) => (folder.parent_id ?? '') === folderId);
+  const parent = allFolders.find((item) => item.id === folder?.parent_id);
   return (
     <div className="resources-page">
       <PageHeading title="资源文件夹">
@@ -455,46 +478,66 @@ export function Resources() {
           </Button>
         </div>
       </PageHeading>
-      <button
-        className="folder-tree-toggle secondary button"
-        aria-expanded={treeOpen}
-        aria-controls="resource-folder-tree"
-        onClick={() => setTreeOpen(!treeOpen)}
-      >
-        <FolderOpen size={17} />
-        <span title={folder?.name}>{folder?.name ?? '所有图片'}</span>
-        {treeOpen ? '收起文件夹' : '选择文件夹'}
-      </button>
       <div className="resource-layout">
-        <aside id="resource-folder-tree" className={'folder-tree ' + (treeOpen ? 'tree-open' : '')}>
-          {treeOpen && (
-            <FolderTree current={folderId} items={allFolders} close={() => setTreeOpen(false)} />
-          )}
-        </aside>
         <section className="resource-content panel">
           {(folders.error || folders.refreshError) && <QueryFeedback query={folders} />}
           <div className="folder-heading">
             <div className="folder-title">
-              <FolderOpen size={24} />
+              <span className="folder-emblem">
+                {folder ? <FolderOpen size={23} /> : <Images size={23} />}
+              </span>
               <div>
-                <h2>{folder?.name ?? '所有图片'}</h2>
-                {folder && (
-                  <span className="muted">
-                    {folder.count} 张图片 · {bytes(folder.size)}
-                  </span>
-                )}
+                <div className="folder-name">
+                  <h2 title={folder?.name}>{folder?.name ?? '所有图片'}</h2>
+                  {folder && (
+                    <span className="folder-access">
+                      {folder.effective_visibility === 'public' ? (
+                        <Globe size={13} />
+                      ) : (
+                        <LockKeyhole size={13} />
+                      )}
+                      {folder.effective_visibility === 'public' ? '公开' : '私有'}
+                    </span>
+                  )}
+                </div>
+                <small>
+                  {folder
+                    ? `${folder.count} 项资源 · ${bytes(folder.size)}`
+                    : `${allFolders.length} 个文件夹`}
+                </small>
               </div>
             </div>
-            {folder && (
-              <span className="badge">
-                {folder.effective_visibility === 'public' ? (
-                  <Globe size={13} />
-                ) : (
-                  <LockKeyhole size={13} />
-                )}
-                {folder.effective_visibility === 'public' ? '公开' : '私有'}
-              </span>
+            {parent && (
+              <Link
+                className="icon-button folder-up"
+                to={`?folder=${parent.id}`}
+                aria-label={`返回上级文件夹 ${parent.name}`}
+                title={`返回 ${parent.name}`}
+              >
+                <ArrowUp size={17} />
+              </Link>
             )}
+            <Select
+              aria-label="选择资源文件夹"
+              value={folderId}
+              onChange={(e) => setSearchParams(e.target.value ? { folder: e.target.value } : {})}
+            >
+              <option value="">所有图片</option>
+              {folderList.map(({ folder, path }) => (
+                <option key={folder.id} value={folder.id}>
+                  {path}
+                </option>
+              ))}
+            </Select>
+            <button
+              className="folder-tree-toggle secondary button"
+              aria-expanded={treeOpen}
+              aria-controls="resource-folder-tree"
+              aria-label={treeOpen ? '收起文件夹' : '选择文件夹'}
+              onClick={() => setTreeOpen(!treeOpen)}
+            >
+              目录{treeOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+            </button>
             {folder && !folder.system && tab !== '设置' && (
               <button
                 className="icon-button image-remove"
@@ -507,9 +550,17 @@ export function Resources() {
               </button>
             )}
           </div>
+          <aside
+            id="resource-folder-tree"
+            className={'folder-tree ' + (treeOpen ? 'tree-open' : '')}
+          >
+            {treeOpen && (
+              <FolderTree current={folderId} items={allFolders} close={() => setTreeOpen(false)} />
+            )}
+          </aside>
           {folder && (
-            <div className="tabs" role="tablist">
-              {['图片', 'API', '权限', '存储', '设置'].map((t) => (
+            <div className="tabs folder-tabs" role="tablist" aria-label="文件夹管理">
+              {folderTabs.map(([t, Icon]) => (
                 <button
                   role="tab"
                   aria-selected={tab === t}
@@ -517,6 +568,7 @@ export function Resources() {
                   className={tab === t ? 'active' : ''}
                   onClick={() => setTab(t)}
                 >
+                  <Icon size={16} aria-hidden="true" />
                   {t}
                 </button>
               ))}
@@ -525,33 +577,48 @@ export function Resources() {
           {tab === '图片' || !folder ? (
             <>
               {children.length > 0 && (
-                <div className="subfolders">
-                  {children.map((child) => (
-                    <Link key={child.id} to={`?folder=${child.id}`}>
-                      <FolderOpen size={16} />
-                      {child.name}
-                      <small>{child.count}</small>
-                    </Link>
-                  ))}
+                <div className="folder-browser">
+                  <div className="folder-browser-heading">
+                    <h3>
+                      {folder ? '子文件夹' : '顶级文件夹'} <small>{children.length}</small>
+                    </h3>
+                    {children.length > 4 && (
+                      <button
+                        className="text-link"
+                        aria-expanded={showAllFolders}
+                        onClick={() => setShowAllFolders(!showAllFolders)}
+                      >
+                        {showAllFolders ? '收起' : '展开全部'}
+                        {showAllFolders ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                      </button>
+                    )}
+                  </div>
+                  <div className="subfolders">
+                    {(showAllFolders ? children : children.slice(0, 4)).map(
+                      ({ folder: child, color }) => (
+                        <Link key={child.id} to={`?folder=${child.id}`} title={child.name}>
+                          <Folder size={20} color={color} fill={color + '25'} />
+                          <strong>{child.name}</strong>
+                          {child.effective_visibility === 'private' && (
+                            <LockKeyhole aria-label="私有" size={13} />
+                          )}
+                          <small>{child.count}</small>
+                        </Link>
+                      ),
+                    )}
+                  </div>
                 </div>
               )}
               <div className="toolbar">
-                <Select
-                  aria-label="选择资源文件夹"
-                  value={folderId}
-                  onChange={(e) =>
-                    setSearchParams(e.target.value ? { folder: e.target.value } : {})
-                  }
-                >
-                  <option value="">所有图片</option>
-                  <FolderOptions folders={allFolders} />
-                </Select>
-                <input
-                  aria-label="搜索当前图片"
-                  placeholder="搜索图片名称或标签"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
+                <div className="folder-search">
+                  <Search size={16} aria-hidden="true" />
+                  <input
+                    aria-label="搜索当前图片"
+                    placeholder="搜索图片名称或标签"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </div>
                 <Select
                   aria-label="筛选媒体类型"
                   value={mediaType}
@@ -580,30 +647,26 @@ export function Resources() {
                   <option value="name">按名称</option>
                   <option value="size">最大文件</option>
                 </Select>
-                <div className="segmented">
-                  <button aria-label="网格视图" aria-pressed={!list} onClick={() => setList(false)}>
-                    <LayoutGrid size={17} />
-                  </button>
-                  <button aria-label="列表视图" aria-pressed={list} onClick={() => setList(true)}>
-                    <List size={17} />
-                  </button>
-                </div>
-                <Button variant="ghost" onClick={() => void reload()} aria-label="刷新图片">
-                  <RefreshCw size={16} />
-                </Button>
-                {selected.length > 0 && (
-                  <Button
-                    variant="ghost"
-                    className="resource-migrate"
-                    disabled={!selected.length || selected.length > 100 || action.pending}
-                    onClick={() => setMigrationOpen(true)}
-                  >
-                    迁移存储
+                <div className="folder-view">
+                  <div className="segmented">
+                    <button
+                      aria-label="网格视图"
+                      aria-pressed={!list}
+                      onClick={() => setList(false)}
+                    >
+                      <LayoutGrid size={17} />
+                    </button>
+                    <button aria-label="列表视图" aria-pressed={list} onClick={() => setList(true)}>
+                      <List size={17} />
+                    </button>
+                  </div>
+                  <Button variant="ghost" onClick={() => void reload()} aria-label="刷新图片">
+                    <RefreshCw size={16} />
                   </Button>
-                )}
-                <span className="resource-count muted">共 {images.data?.total ?? 0} 项</span>
+                </div>
               </div>
               <div className="selection-slot">
+                <span className="resource-count muted">共 {images.data?.total ?? 0} 项</span>
                 {selected.length > 0 ? (
                   <div className="selection-bar">
                     <span>已选 {selected.length} 项</span>
@@ -644,6 +707,13 @@ export function Resources() {
                       onClick={() => void batch('move', { folderId: moveTarget })}
                     >
                       移动
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      disabled={selected.length > 100 || action.pending}
+                      onClick={() => setMigrationOpen(true)}
+                    >
+                      迁移存储
                     </Button>
                     <Button
                       variant="secondary"
@@ -874,6 +944,7 @@ export function Resources() {
   );
 }
 export function FolderCreate({ open, close, folders, parentId, reload }: any) {
+  const formId = useId();
   const [title, setTitle] = useState(''),
     [parent, setParent] = useState(parentId),
     [custom, setCustom] = useState(false),
@@ -881,6 +952,16 @@ export function FolderCreate({ open, close, folders, parentId, reload }: any) {
     [vis, setVis] = useState('private'),
     action = useAction();
   useEffect(() => setParent(parentId), [parentId, open]);
+  const destinations = folderRows(folders);
+  const selected = destinations.find(({ folder }) => folder.id === parent);
+  const restricted = selected?.folder.effective_visibility === 'private';
+  const isPublic = vis === 'public' && !restricted;
+  const visibilityHint =
+    restricted && vis === 'public'
+      ? '上级文件夹为私有，此文件夹仍为私有。'
+      : isPublic
+        ? '文件夹将在公开图库中显示，私有图片仍然隐藏。'
+        : '此文件夹及其内容不会出现在公开图库中。';
   return (
     <Modal
       busy={action.pending}
@@ -889,9 +970,24 @@ export function FolderCreate({ open, close, folders, parentId, reload }: any) {
         if (!v) close();
       }}
       title="新建文件夹"
-      description="先整理资源，再决定如何对外提供服务。"
+      footer={
+        <>
+          <ActionFeedback action={action} />
+          <div className="button-row">
+            <Button type="button" variant="secondary" disabled={action.pending} onClick={close}>
+              取消
+            </Button>
+            <Button type="submit" form={formId} disabled={action.pending || !title.trim()}>
+              <FolderPlus size={17} aria-hidden="true" />
+              {action.pending ? '正在创建…' : '创建文件夹'}
+            </Button>
+          </div>
+        </>
+      }
     >
       <form
+        id={formId}
+        className="folder-create"
         onSubmit={(e) => {
           e.preventDefault();
           void action.run(async () => {
@@ -910,34 +1006,59 @@ export function FolderCreate({ open, close, folders, parentId, reload }: any) {
           });
         }}
       >
-        <Field label="文件夹名称">
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            required
-            maxLength={120}
-          />
-        </Field>
-        <Field label="上级文件夹">
-          <Select value={parent} onChange={(e) => setParent(e.target.value)}>
-            <option value="">顶级文件夹</option>
-            <FolderOptions folders={folders} />
-          </Select>
-        </Field>
-        <Field label="自身权限" hint="任意上级为私有时，此文件夹最终仍为私有。">
+        <div className="form-grid">
+          <Field label="文件夹名称">
+            <input
+              autoFocus
+              placeholder="输入文件夹名称"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              required
+              maxLength={120}
+            />
+          </Field>
+          <Field label="上级文件夹">
+            <Select value={parent} onChange={(e) => setParent(e.target.value)}>
+              <option value="">顶级文件夹</option>
+              {destinations.map(({ folder, path }) => (
+                <option key={folder.id} value={folder.id}>
+                  {path}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+        <div className="folder-create-path">
+          <FolderOpen size={19} aria-hidden="true" />
+          <span>
+            {selected?.path ?? '根目录'} / <strong>{title.trim() || '新文件夹'}</strong>
+          </span>
+          <span role="status">
+            {isPublic ? (
+              <Globe size={14} aria-hidden="true" />
+            ) : (
+              <LockKeyhole size={14} aria-hidden="true" />
+            )}
+            {isPublic ? '实际公开' : '实际私有'}
+          </span>
+        </div>
+        <Field label="自身权限" hint={visibilityHint}>
           <Select value={vis} onChange={(e) => setVis(e.target.value)}>
             <option value="private">私有</option>
             <option value="public">公开</option>
           </Select>
         </Field>
-        <Check
-          label="继承系统图片处理策略"
-          checked={!custom}
-          onChange={(e) => setCustom(!e.target.checked)}
-        />
+        <div className="folder-create-policy">
+          <Check
+            label="继承系统图片处理策略"
+            checked={!custom}
+            onChange={(e) => setCustom(!e.target.checked)}
+          />
+          <p className="muted">
+            {custom ? '以下设置仅用于此文件夹。' : '关闭后可单独设置输出格式、压缩质量和图片尺寸。'}
+          </p>
+        </div>
         {custom && <ProcessingEditor value={policy} onChange={setPolicy} />}
-        <Button disabled={action.pending}>{action.pending ? '正在提交…' : '创建文件夹'}</Button>
-        <ActionFeedback action={action} />
       </form>
     </Modal>
   );
@@ -955,8 +1076,9 @@ function FolderApiPanel({ folder }: { folder: any }) {
       .catch(() => notice('复制失败', true));
   return (
     <div className="folder-api">
-      <h3>文件夹即 API</h3>
-      <p className="muted">上传自动归入此文件夹；私有资源始终需要明确授权。</p>
+      <h3>文件夹接口</h3>
+      <p className="muted">每个接口都指向此文件夹。访问私有资源需要授权。</p>
+      <QueryFeedback query={services} />
       <div className="api-prefix">
         <code>{base}</code>
         <button
@@ -977,16 +1099,14 @@ function FolderApiPanel({ folder }: { folder: any }) {
         <div className="api-row" key={path}>
           <strong>{label}</strong>
           <code>
-            {method} {path}
+            <b data-method={method}>{method}</b> {path}
           </code>
-          {path === 'random' && (
+          {path === 'random' && !services.error && !services.loading && (
             <div className="api-service-state">
               {service && <span className="badge">{service.enabled ? '已启用' : '未启用'}</span>}
-              {!service?.enabled && (
-                <Link className="text-link" to={`/admin/services?folder=${folder.id}`}>
-                  去配置
-                </Link>
-              )}
+              <Link className="text-link" to={`/admin/services?folder=${folder.id}`}>
+                {service?.enabled ? '管理服务' : '去配置'}
+              </Link>
             </div>
           )}
           <button
@@ -1023,22 +1143,24 @@ function FolderPanel({ folder, folders, storages, tab, reload, deleteFolder, del
       aiEnabled: !!folder.ai_enabled,
     });
   }, [folder]);
-  const permissionChain = [folder];
-  const seen = new Set([folder.id]);
-  while (permissionChain.length < 3 && permissionChain[0].parent_id) {
-    const parent = folders.find((item: any) => item.id === permissionChain[0].parent_id);
-    if (!parent || seen.has(parent.id)) {
-      permissionChain.splice(0, permissionChain.length, folder);
-      break;
-    }
-    seen.add(parent.id);
-    permissionChain.unshift(parent);
-  }
+
+  const destinations = folderRows(folders, folder.id);
+  const parent = destinations.find(({ folder }) => folder.id === draft.parentId);
+  const restricted = parent?.folder.effective_visibility === 'private';
+  const isPublic = draft.visibility === 'public' && !restricted;
+  const defaultStorage = storages.find((item: any) => item.is_default);
   const save = () =>
     action.run(async () => {
-      await api(`admin/folders/${folder.id}`, json('PATCH', draft));
+      const changes = { ...draft };
+      if (folder.system) {
+        delete changes.name;
+        delete changes.parentId;
+        delete changes.visibility;
+      }
+      await api(`admin/folders/${folder.id}`, json('PATCH', changes));
       await reload();
     });
+  if (tab === 'API') return <FolderApiPanel folder={folder} />;
   return (
     <div className="folder-panel">
       <form
@@ -1049,17 +1171,21 @@ function FolderPanel({ folder, folders, storages, tab, reload, deleteFolder, del
         }}
       >
         <div className="folder-panel-body">
-          {tab === 'API' ? (
-            <FolderApiPanel folder={folder} />
-          ) : tab === '权限' ? (
+          {tab === '权限' ? (
             <>
-              <h3>权限从上至下，始终一致。</h3>
+              <h3>访问权限</h3>
               <p className="muted">
-                自身权限不会覆盖上级限制。改为公开也不会覆盖单张图片的私有设置。
+                文件夹受所有上级目录的权限限制。公开文件夹中的私有图片仍需授权访问。
               </p>
-              <div className="permission-chain">
-                <span>{permissionChain.map((item: any) => item.name).join(' › ')}</span>
-                <span>此层权限：{draft.visibility === 'public' ? '公开' : '私有'}</span>
+              <div className="folder-create-path">
+                <FolderOpen size={19} aria-hidden="true" />
+                <span>
+                  {parent?.path ?? '根目录'} / <strong>{draft.name}</strong>
+                </span>
+                <span role="status">
+                  {isPublic ? <Globe size={14} /> : <LockKeyhole size={14} />}
+                  {isPublic ? '保存后公开' : '保存后私有'}
+                </span>
               </div>
               <div className="permission-field">
                 <Field label="文件夹自身权限">
@@ -1073,26 +1199,40 @@ function FolderPanel({ folder, folders, storages, tab, reload, deleteFolder, del
                   </Select>
                 </Field>
               </div>
-              {folder.count != null && (
-                <p className="permission-note">此文件夹 {folder.count} 张图片</p>
-              )}
-              {draft.visibility === 'public' && folder.visibility !== 'public' && (
-                <p className="permission-note">保存后，此文件夹下的图片将对匿名请求可见。</p>
-              )}
               <p>当前有效权限：{folder.effective_visibility === 'public' ? '公开' : '私有'}</p>
+
+              {folder.system ? (
+                <p className="muted">系统文件夹固定为私有。</p>
+              ) : restricted && draft.visibility === 'public' ? (
+                <p className="permission-warning">
+                  <LockKeyhole size={15} />
+                  上级文件夹为私有，保存后此文件夹仍为私有。
+                </p>
+              ) : (
+                isPublic &&
+                folder.effective_visibility !== 'public' && (
+                  <p className="permission-warning">
+                    <Globe size={15} />
+                    保存后，访客可以浏览此目录下已设为公开的资源。
+                  </p>
+                )
+              )}
             </>
           ) : tab === '存储' ? (
             <>
               <h3>默认上传存储</h3>
-              <p className="muted">
-                只影响后续上传，不移动已有图片。授权的请求显式指定存储时优先使用请求值。
-              </p>
-              <Field label="文件夹默认存储">
+              <p className="muted">此设置只影响后续上传。已获授权的上传请求可以指定其他存储。</p>
+              <Field
+                label="文件夹默认存储"
+                hint="已有资源会保留在原位置。要移动它们，请在图片页选中资源后使用「迁移存储」。"
+              >
                 <Select
                   value={draft.storageId ?? ''}
                   onChange={(e) => setDraft({ ...draft, storageId: e.target.value || null })}
                 >
-                  <option value="">使用系统默认</option>
+                  <option value="">
+                    使用系统默认{defaultStorage ? '（' + defaultStorage.name + '）' : ''}
+                  </option>
                   {storages
                     .filter((s: any) => s.enabled)
                     .map((s: any) => (
@@ -1104,47 +1244,18 @@ function FolderPanel({ folder, folders, storages, tab, reload, deleteFolder, del
               </Field>
             </>
           ) : (
-            <div className="folder-settings-grid">
-              <div>
+            <>
+              <h3>基本信息</h3>
+              <div className="folder-settings-grid">
                 <Field label="名称">
                   <input
                     disabled={!!folder.system}
                     value={draft.name ?? ''}
                     onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                     required
+                    maxLength={120}
                   />
                 </Field>
-                <Check
-                  label="参与 AI 自动分类"
-                  disabled={!!folder.system}
-                  checked={!!draft.aiEnabled}
-                  onChange={(e) => setDraft({ ...draft, aiEnabled: e.target.checked })}
-                />
-                <Check
-                  label="继承系统图片处理策略"
-                  checked={draft.processingPolicy == null}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      processingPolicy: e.target.checked ? null : { ...processingDefaults },
-                    })
-                  }
-                />
-                {draft.processingPolicy != null && (
-                  <ProcessingEditor
-                    value={draft.processingPolicy}
-                    onChange={(value) => setDraft({ ...draft, processingPolicy: value })}
-                  />
-                )}
-                <Field label="描述">
-                  <textarea
-                    value={draft.description ?? ''}
-                    onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-                    maxLength={1000}
-                  />
-                </Field>
-              </div>
-              <div>
                 <Field label="上级文件夹">
                   <Select
                     disabled={!!folder.system}
@@ -1152,7 +1263,11 @@ function FolderPanel({ folder, folders, storages, tab, reload, deleteFolder, del
                     onChange={(e) => setDraft({ ...draft, parentId: e.target.value || null })}
                   >
                     <option value="">顶级文件夹</option>
-                    <FolderOptions folders={folders} exclude={folder.id} />
+                    {destinations.map(({ folder, path }) => (
+                      <option key={folder.id} value={folder.id}>
+                        {path}
+                      </option>
+                    ))}
                   </Select>
                 </Field>
                 <Field label="排序值">
@@ -1164,46 +1279,81 @@ function FolderPanel({ folder, folders, storages, tab, reload, deleteFolder, del
                 </Field>
                 <Field label="封面图片 ID（可选）" hint="必须是当前文件夹内未删除图片的 ID。">
                   <input
+                    placeholder="输入图片 ID"
                     value={draft.coverId ?? ''}
                     onChange={(e) => setDraft({ ...draft, coverId: e.target.value || null })}
                   />
                 </Field>
               </div>
-            </div>
+              <Field label="描述">
+                <textarea
+                  rows={2}
+                  placeholder="可选，简要说明文件夹用途"
+                  value={draft.description ?? ''}
+                  onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+                  maxLength={1000}
+                />
+              </Field>
+              <div className="folder-automation">
+                <div className="folder-create-policy">
+                  <Check
+                    label="参与 AI 自动分类"
+                    disabled={!!folder.system}
+                    checked={!!draft.aiEnabled}
+                    onChange={(e) => setDraft({ ...draft, aiEnabled: e.target.checked })}
+                  />
+                  <p className="muted">
+                    {folder.system
+                      ? '系统文件夹不能作为分类目标。'
+                      : '开启后，AI 可以将符合条件的图片归入此目录。'}
+                  </p>
+                </div>
+                <div className="folder-create-policy">
+                  <Check
+                    label="继承系统图片处理策略"
+                    checked={draft.processingPolicy == null}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        processingPolicy: e.target.checked ? null : { ...processingDefaults },
+                      })
+                    }
+                  />
+                  <p className="muted">
+                    {draft.processingPolicy
+                      ? '以下设置仅用于此文件夹。'
+                      : '关闭后可单独设置输出格式、压缩质量和图片尺寸。'}
+                  </p>
+                </div>
+              </div>
+              {draft.processingPolicy != null && (
+                <ProcessingEditor
+                  value={draft.processingPolicy}
+                  onChange={(value) => setDraft({ ...draft, processingPolicy: value })}
+                />
+              )}
+            </>
           )}
         </div>
         <footer className="panel-actions">
           <ActionFeedback action={action} />
-          <Button
-            className="panel-save"
-            disabled={action.pending}
-            onClick={(e) => {
-              if (folder.system) {
-                e.preventDefault();
-                const safe = { ...draft };
-                delete safe.name;
-                delete safe.parentId;
-                delete safe.visibility;
-                void action.run(async () => {
-                  await api(`admin/folders/${folder.id}`, json('PATCH', safe));
-                  await reload();
-                });
-              }
-            }}
-          >
-            保存设置
+          <Button className="panel-save" disabled={action.pending}>
+            {action.pending ? '正在保存…' : '保存设置'}
           </Button>
         </footer>
       </form>
       {tab === '设置' && !folder.system && (
         <div className="danger-zone">
-          <h3>删除文件夹</h3>
-          <p>仅可删除空文件夹，回收站中的图片也计入占用。</p>
+          <div>
+            <h3>删除文件夹</h3>
+            <p>仅可删除空文件夹。请先移走子文件夹，处理回收站中的资源和未完成的上传。</p>
+          </div>
           <Button
             variant="destructive"
             disabled={action.pending || deleting}
             onClick={deleteFolder}
           >
+            <Trash2 size={16} aria-hidden="true" />
             删除文件夹
           </Button>
         </div>
@@ -1527,7 +1677,7 @@ export function Trash() {
   const { folders } = useWorkspace();
   const action = useAction();
   const [selected, setSelected] = useState<string[]>([]);
-  const [preview, setPreview] = useState<any>();
+  const [preview, setPreview] = useState<ViewerSelection>();
   const [clearProgress, setClearProgress] = useState<{ done: number; total: number }>();
   const selectAll = useRef<HTMLInputElement>(null);
   const items: any[] = data?.items ?? [];
@@ -1563,14 +1713,14 @@ export function Trash() {
     if (days > 1) return `${days} 天前`;
     return `${Math.floor(minutes / 60)} 小时前`;
   };
+  const paths = new Map(
+    folderRows(folders.data?.items ?? []).map(({ folder, path }) => [folder.id, path]),
+  );
   const folderName = (image: any) => {
     if (!image.folderId || image.folderId === 'uncategorized') return '未分类';
     if (folders.loading) return '加载中…';
     if (folders.error) return '文件夹信息不可用';
-    return (
-      folders.data?.items.find((folder: any) => folder.id === image.folderId)?.name ??
-      '已删除的文件夹'
-    );
+    return paths.get(image.folderId) ?? '已删除的文件夹';
   };
   const trashImage = (image: any) => {
     const url = `/api/v1/admin/images/${image.id}/trash-preview`;
@@ -1589,8 +1739,8 @@ export function Trash() {
   const batch = async (permanent: boolean) => {
     const count = selected.length;
     const message = permanent
-      ? `彻底删除 ${count} 张图片（合计 ${bytes(selectedSize)}）后无法恢复，确认删除？`
-      : `恢复 ${count} 张图片？恢复前请确认目标文件夹权限。`;
+      ? `彻底删除 ${count} 项资源（合计 ${bytes(selectedSize)}）后无法恢复，确认删除？`
+      : `恢复 ${count} 项资源？恢复前请确认目标文件夹权限。`;
     if (!(await confirm(message))) return;
     void action.run(
       async () => {
@@ -1601,17 +1751,17 @@ export function Trash() {
         await refresh();
         if (permanent)
           notice(
-            `已安排彻底删除 ${count - (receipt.skipped ?? 0)} 张${receipt.skipped ? `，跳过 ${receipt.skipped} 张不在回收站或已不存在的图片` : ''}`,
+            `已安排彻底删除 ${count - (receipt.skipped ?? 0)} 项${receipt.skipped ? `，跳过 ${receipt.skipped} 项不在回收站或已不存在的资源` : ''}`,
           );
       },
-      permanent ? '' : `已恢复 ${count} 张`,
+      permanent ? '' : `已恢复 ${count} 项`,
     );
   };
   const emptyTrash = async () => {
     if (
       !data ||
       !(await confirm(
-        `将彻底删除回收站内全部 ${data.total} 张图片（合计 ${bytes(data.totalSize)}），此操作无法撤销。`,
+        `将彻底删除回收站内全部 ${data.total} 项资源（合计 ${bytes(data.totalSize)}），此操作无法撤销。`,
       ))
     )
       return;
@@ -1665,99 +1815,127 @@ export function Trash() {
     <div className="trash-page">
       <PageHeading
         title="回收站"
-        description="删除后即停止对外提供访问，但继续占用存储。恢复前请确认目标文件夹权限。"
-      />
-      <div className="toolbar">
-        <input
-          type="search"
-          disabled={busy}
-          aria-label="搜索回收站"
-          placeholder="搜索图片名称或标签"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-        />
-        <Select
-          disabled={busy}
-          aria-label="按原文件夹筛选"
-          value={folderId}
-          onChange={(e) => {
-            setFolderId(e.target.value);
-            setPage(1);
-          }}
-        >
-          <option value="">所有文件夹</option>
-          <FolderOptions folders={folders.data?.items ?? []} />
-        </Select>
-      </div>
+        description="移入后停止对外访问，资源会保留到手动清理。恢复前请确认原文件夹权限。"
+      >
+        {clearProgress ? (
+          <span role="status" className="muted">
+            正在清空 {clearProgress.done} / {clearProgress.total}
+          </span>
+        ) : (
+          !filtered &&
+          data?.total > 0 &&
+          data.totalSize != null && (
+            <Button
+              variant="destructive"
+              disabled={busy || !!selected.length || refreshing}
+              onClick={() => void emptyTrash()}
+            >
+              <Trash2 size={16} />
+              清空回收站
+            </Button>
+          )
+        )}
+      </PageHeading>
       <QueryFeedback query={{ error: refreshError, refreshing, reload: refresh }} />
       <ActionFeedback action={action} />
-      {!!items.length && data?.total != null && data?.totalSize != null && data.total > 0 && (
-        <div className="trash-summary">
-          <span>
-            {filtered ? '匹配' : '共'} {data.total} 张 · 回收站总计 {bytes(data.totalSize)} ·
-            不会自动清理，需手动彻底删除
-          </span>
-          {!filtered && (
-            <Button variant="ghost" disabled={busy} onClick={() => void emptyTrash()}>
-              {clearProgress
-                ? `正在删除 ${clearProgress.done}/${clearProgress.total}`
-                : '清空回收站'}
-            </Button>
-          )}
-        </div>
-      )}
-      {selected.length > 0 && (
-        <div className="selection-bar">
-          <span>已选 {selected.length} 张</span>
-          <Button
-            variant="secondary"
-            disabled={busy || selected.length > 100}
-            onClick={() => void batch(false)}
-          >
-            恢复
-          </Button>
-          <Button
-            variant="destructive"
-            disabled={busy || selected.length > 100}
-            onClick={() => void batch(true)}
-          >
-            彻底删除
-          </Button>
-          <Button
-            className="trash-clear-selection"
-            variant="ghost"
+      <div className="panel trash-panel">
+        <div className="trash-tools">
+          <div className="trash-summary">
+            <HardDrive size={20} aria-hidden="true" />
+            <div>
+              <strong>
+                {data ? `${filtered ? '匹配' : '共'} ${data.total} 项资源` : '已删除资源'}
+              </strong>
+              {data?.totalSize != null && <small>回收站共占用 {bytes(data.totalSize)}</small>}
+            </div>
+          </div>
+          <label className="folder-search">
+            <Search size={16} />
+            <input
+              type="search"
+              disabled={busy}
+              aria-label="搜索回收站"
+              placeholder="搜索资源名称或标签"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+            />
+          </label>
+          <Select
             disabled={busy}
-            onClick={() => setSelected([])}
+            aria-label="按原文件夹筛选"
+            value={folderId}
+            onChange={(e) => {
+              setFolderId(e.target.value);
+              setPage(1);
+            }}
           >
-            取消选择
-          </Button>
+            <option value="">所有文件夹</option>
+            <FolderOptions folders={folders.data?.items ?? []} />
+          </Select>
+          <button
+            className="icon-button"
+            aria-label="刷新回收站"
+            title="刷新回收站"
+            disabled={busy || loading || refreshing}
+            onClick={() => void refresh()}
+          >
+            <RefreshCw size={16} />
+          </button>
         </div>
-      )}
-      {loading ? (
-        <Busy />
-      ) : error ? (
-        <QueryFeedback query={{ error, reload: refresh }} />
-      ) : items.length ? (
-        <div className="panel table-wrap">
-          <table className="trash-table">
+        {selected.length > 0 && (
+          <div className="trash-selection">
+            <strong>
+              已选 {selected.length} 项 · {bytes(selectedSize)}
+            </strong>
+            <Button disabled={busy || selected.length > 100} onClick={() => void batch(false)}>
+              <RotateCcw size={15} />
+              恢复
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={busy || selected.length > 100}
+              onClick={() => void batch(true)}
+            >
+              <Trash2 size={15} />
+              彻底删除
+            </Button>
+            <Button
+              className="trash-cancel"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => setSelected([])}
+            >
+              取消选择
+            </Button>
+          </div>
+        )}
+        {loading ? (
+          <Busy />
+        ) : error ? (
+          <QueryFeedback query={{ error, reload: refresh }} />
+        ) : items.length ? (
+          <table className="trash-table" aria-label="已删除资源">
             <thead>
               <tr>
                 <th>
-                  <input
-                    ref={selectAll}
-                    type="checkbox"
-                    aria-label="全选本页回收站图片"
-                    checked={allSelected}
-                    disabled={busy || !eligible.length}
-                    onChange={(e) =>
-                      setSelected(e.target.checked ? eligible.map((image) => image.id) : [])
-                    }
-                  />
+                  <label>
+                    <input
+                      ref={selectAll}
+                      type="checkbox"
+                      aria-label="全选本页回收站图片"
+                      checked={allSelected}
+                      disabled={busy || !eligible.length}
+                      onChange={(e) =>
+                        setSelected(e.target.checked ? eligible.map((image) => image.id) : [])
+                      }
+                    />
+                    <span>全选本页</span>
+                  </label>
                 </th>
-                <th>图片</th>
+                <th>资源名称</th>
                 <th>原文件夹</th>
                 <th>大小</th>
                 <th>删除时间</th>
@@ -1765,113 +1943,148 @@ export function Trash() {
               </tr>
             </thead>
             <tbody>
-              {items.map((image) => (
-                <tr key={image.id} className={image.state === 'purging' ? 'purging' : ''}>
-                  <td>
-                    <input
-                      type="checkbox"
-                      aria-label={`选择 ${image.name}`}
-                      disabled={busy || image.state === 'purging'}
-                      checked={selected.includes(image.id)}
-                      onChange={(e) =>
-                        setSelected((current) =>
-                          e.target.checked
-                            ? [...current, image.id]
-                            : current.filter((id) => id !== image.id),
-                        )
-                      }
-                    />
-                  </td>
-                  <td>
-                    <div className="trash-image">
-                      <div className="trash-thumbnail">
-                        <Thumbnail
-                          image={{ ...trashImage(image), width: 1, height: 1 }}
-                          disabled={image.state === 'purging'}
-                          actionLabel={`预览 ${image.name}`}
-                          onClick={() => setPreview(trashImage(image))}
-                        />
-                      </div>
-                      <div className="trash-name">
-                        <strong title={image.name}>{image.name}</strong>
-                        {image.state === 'purging' && <span className="badge">正在删除</span>}
-                      </div>
-                    </div>
-                  </td>
-                  <td>{folderName(image)}</td>
-                  <td>{bytes(image.size)}</td>
-                  <td title={new Date(image.deletedAt).toLocaleString('zh-CN')}>
-                    {relativeTime(image.deletedAt)}
-                  </td>
-                  <td>
-                    <div className="button-row">
-                      <Button
-                        variant="ghost"
-                        disabled={action.pending || image.state === 'purging'}
-                        onClick={() =>
-                          void action.run(async () => {
-                            await api(`admin/images/${image.id}/restore`, json('POST'));
-                            await refresh();
-                          }, '已恢复')
-                        }
-                      >
-                        恢复
-                      </Button>
-                      <button
-                        className="icon-button trash-permanent"
-                        aria-label="彻底删除"
-                        title="彻底删除"
-                        disabled={action.pending || image.state === 'purging'}
-                        onClick={async () => {
-                          if (
-                            await confirm(
-                              `彻底删除图片“${image.name}”（${bytes(image.size)}）后无法恢复，确认删除？`,
-                            )
+              {items.map((image) => {
+                const path = folderName(image);
+                const purging = image.state === 'purging';
+                const checked = selected.includes(image.id);
+                return (
+                  <tr key={image.id} className={purging ? 'purging' : checked ? 'is-selected' : ''}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={`选择 ${image.name}`}
+                        disabled={busy || purging}
+                        checked={checked}
+                        onChange={(e) =>
+                          setSelected((current) =>
+                            e.target.checked
+                              ? [...current, image.id]
+                              : current.filter((id) => id !== image.id),
                           )
-                            void action.run(async () => {
-                              await api(`admin/images/${image.id}/permanent`, json('DELETE'));
-                              await refresh();
-                            }, '已安排彻底删除');
-                        }}
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                        }
+                      />
+                    </td>
+                    <td>
+                      <div className="trash-image">
+                        <div className="trash-thumbnail">
+                          <Thumbnail
+                            image={{ ...trashImage(image), width: 1, height: 1 }}
+                            disabled={purging}
+                            actionLabel={`预览 ${image.name}`}
+                            onClick={() =>
+                              setPreview({
+                                items: eligible.map(trashImage),
+                                initialIndex: eligible.indexOf(image),
+                              })
+                            }
+                          />
+                        </div>
+                        <div className="trash-name">
+                          <strong title={image.name}>{image.name}</strong>
+                          <small>
+                            {image.format?.toUpperCase()}
+                            {image.width > 0 &&
+                              image.height > 0 &&
+                              ` · ${image.width} × ${image.height}`}
+                          </small>
+                        </div>
+                      </div>
+                    </td>
+                    <td>
+                      <div className="trash-folder" title={path}>
+                        <Folder size={15} />
+                        <span>{path}</span>
+                      </div>
+                    </td>
+                    <td>{bytes(image.size)}</td>
+                    <td title={new Date(image.deletedAt).toLocaleString('zh-CN')}>
+                      {relativeTime(image.deletedAt)}
+                      <span className="trash-time-label">删除</span>
+                    </td>
+                    <td>
+                      <div className="trash-actions">
+                        {purging ? (
+                          <span className="badge">正在删除</span>
+                        ) : (
+                          <>
+                            <Button
+                              variant="ghost"
+                              disabled={busy}
+                              onClick={() =>
+                                void action.run(async () => {
+                                  await api(`admin/images/${image.id}/restore`, json('POST'));
+                                  await refresh();
+                                }, '已恢复')
+                              }
+                            >
+                              <RotateCcw size={15} />
+                              恢复
+                            </Button>
+                            <Button
+                              variant="destructive"
+                              disabled={busy}
+                              onClick={async () => {
+                                if (
+                                  await confirm(
+                                    `彻底删除资源“${image.name}”（${bytes(image.size)}）后无法恢复，确认删除？`,
+                                  )
+                                )
+                                  void action.run(async () => {
+                                    await api(`admin/images/${image.id}/permanent`, json('DELETE'));
+                                    await refresh();
+                                  }, '已安排彻底删除');
+                              }}
+                            >
+                              <Trash2 size={15} />
+                              彻底删除
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
-        </div>
-      ) : (
-        <div className="empty">
-          <Trash2 size={36} />
-          <h3>{filtered ? '没有符合条件的资源' : '回收站是空的。'}</h3>
-          {filtered ? (
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setSearch('');
-                setFolderId('');
-                setPage(1);
-              }}
-            >
-              清除筛选
-            </Button>
-          ) : (
-            <p>删除的图片会先保留在这里。</p>
-          )}
-          <Button asChild variant="secondary">
-            <Link to="/admin/folders">去资源文件夹</Link>
-          </Button>
-        </div>
-      )}
+        ) : (
+          <div className="empty">
+            <Trash2 size={36} />
+            <h3>{filtered ? '没有符合条件的资源' : '回收站是空的。'}</h3>
+            {filtered ? (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setSearch('');
+                  setFolderId('');
+                  setPage(1);
+                }}
+              >
+                清除筛选
+              </Button>
+            ) : (
+              <>
+                <p>移入回收站的资源会显示在这里。</p>
+                <Button asChild variant="secondary">
+                  <Link to="/admin/folders">去资源文件夹</Link>
+                </Button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
       {(data?.total ?? 0) > 40 && (
         <fieldset className="trash-pagination" disabled={busy}>
           <Pagination total={data.total} page={page} onChange={setPage} />
         </fieldset>
       )}
-      <Preview image={preview} close={() => setPreview(undefined)} />
+      {preview && (
+        <GalleryViewer
+          {...preview}
+          folders={folders.data?.items}
+          close={() => setPreview(undefined)}
+        />
+      )}
     </div>
   );
 }

@@ -16,6 +16,7 @@ test('long folder choices fit a narrow screen and Escape keeps the form draft', 
             id: 'child',
             name: '超长文件夹名称'.repeat(12),
             parent_id: 'parent',
+            effective_visibility: 'private',
             count: 0,
             size: 0,
           },
@@ -37,8 +38,13 @@ test('long folder choices fit a narrow screen and Escape keeps the form draft', 
   const dialog = page.getByRole('dialog');
   const name = dialog.getByLabel('文件夹名称');
   const parent = dialog.getByLabel('上级文件夹');
+  await expect(name).toBeFocused();
+  await expect(dialog.getByRole('button', { name: '创建文件夹' })).toBeDisabled();
   await name.fill('保留草稿');
   await expect(parent).toHaveValue('child');
+  await dialog.getByLabel('自身权限', { exact: true }).selectOption('public');
+  await expect(dialog.getByRole('status')).toHaveText('实际私有');
+  await expect(dialog.getByText(/上级文件夹为私有/)).toBeVisible();
   if (await page.evaluate(() => CSS.supports('appearance: base-select'))) {
     await parent.click();
     const selected = parent.locator('option:checked');
@@ -54,6 +60,8 @@ test('long folder choices fit a narrow screen and Escape keeps the form draft', 
     await page.keyboard.press('Enter');
   } else await parent.selectOption('');
   await expect(parent).toHaveValue('');
+  await expect(dialog.getByRole('status')).toHaveText('实际公开');
+  await expect(dialog.getByText('根目录 / 保留草稿', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 });

@@ -28,7 +28,8 @@ import {
   Busy,
 } from './components/ui';
 import { PageHeading } from './Resources';
-import { Preview, Thumbnail } from './Public';
+import { Thumbnail } from './Public';
+import { GalleryViewer } from './GalleryViewer';
 import { useWorkspace, folderRows } from './AdminFolders';
 
 import type { ImageInfo } from '../../../packages/shared/src/index';
@@ -102,7 +103,7 @@ export function Services() {
     [search, setSearch] = useState(''),
     [searchParams] = useSearchParams(),
     [editing, setEditing] = useState<any>(),
-    [preview, setPreview] = useState<any>(),
+    [preview, setPreview] = useState<ImageInfo>(),
     action = useAction(),
     notice = useNotice();
   const [attempted, setAttempted] = useState(false);
@@ -283,7 +284,14 @@ export function Services() {
         folders={folders.data?.items ?? []}
         reload={services.reload}
       />
-      <Preview image={preview} close={() => setPreview(undefined)} />
+      {preview && (
+        <GalleryViewer
+          items={[preview]}
+          initialIndex={0}
+          folders={folders.data?.items}
+          close={() => setPreview(undefined)}
+        />
+      )}
     </>
   );
 }

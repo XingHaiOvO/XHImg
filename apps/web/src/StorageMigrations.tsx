@@ -1,6 +1,14 @@
 import { useSearchParams } from 'react-router-dom';
 import { useState, useId } from 'react';
-import { ArrowRightLeft, ArrowRight, Plus, RefreshCw } from 'lucide-react';
+import {
+  ArrowRightLeft,
+  ArrowRight,
+  Plus,
+  RefreshCw,
+  ListChecks,
+  Folder,
+  TriangleAlert,
+} from 'lucide-react';
 import { api, json, useData, useAction, usePolling, bytes } from './api';
 import {
   Select,
@@ -13,6 +21,7 @@ import {
   Check,
   Busy,
 } from './components/ui';
+import { FolderOptions } from './AdminFolders';
 import type { StorageMigration, MigrationItem } from '../../../packages/shared/src/index';
 
 const states: Record<string, string> = {
@@ -85,9 +94,15 @@ export function MigrationCreateDialog({
         if (!v && !action.pending) close();
       }}
       title={draft ? '确认迁移清单' : '创建存储迁移'}
-      description="迁移现有图片，保留 ID、直链和权限；不改变新上传的默认存储。"
+      icon={draft ? <ListChecks /> : <ArrowRightLeft />}
+      description={
+        draft
+          ? '核对目标存储与图片数量。执行后将保留源副本。'
+          : '保留图片 ID、直链和权限，不改变新上传的默认存储。'
+      }
       footer={
         <>
+          {!action.pending && <ActionFeedback action={action} />}
           <Button
             type="button"
             variant="ghost"
@@ -102,37 +117,35 @@ export function MigrationCreateDialog({
             !storages.error &&
             !folders.error &&
             (draft ? (
-              <>
-                <div className="button-row">
-                  <Button
-                    disabled={action.pending || draft.total_count === draft.skipped_count}
-                    onClick={() =>
-                      void action.run(async () => {
-                        const task = await api<StorageMigration>(
-                          `admin/storage-migrations/${draft.id}/start`,
-                          json('POST'),
-                        );
-                        onStarted(task);
-                        close();
-                      }, '迁移任务已开始')
-                    }
-                  >
-                    确认执行迁移
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    disabled={action.pending}
-                    onClick={() =>
-                      void action.run(async () => {
-                        await api(`admin/storage-migrations/${draft.id}/cancel`, json('POST'));
-                        setDraft(undefined);
-                      }, '')
-                    }
-                  >
-                    返回修改
-                  </Button>
-                </div>
-              </>
+              <div className="button-row">
+                <Button
+                  variant="secondary"
+                  disabled={action.pending}
+                  onClick={() =>
+                    void action.run(async () => {
+                      await api(`admin/storage-migrations/${draft.id}/cancel`, json('POST'));
+                      setDraft(undefined);
+                    }, '')
+                  }
+                >
+                  返回修改
+                </Button>
+                <Button
+                  disabled={action.pending || draft.total_count === draft.skipped_count}
+                  onClick={() =>
+                    void action.run(async () => {
+                      const task = await api<StorageMigration>(
+                        `admin/storage-migrations/${draft.id}/start`,
+                        json('POST'),
+                      );
+                      onStarted(task);
+                      close();
+                    }, '迁移任务已开始')
+                  }
+                >
+                  {action.pending ? '正在处理…' : '确认执行迁移'}
+                </Button>
+              </div>
             ) : (
               <>
                 {disabledReason && (
@@ -180,17 +193,16 @@ export function MigrationCreateDialog({
               <dd>约 {bytes(draft.estimated_bytes)}</dd>
             </div>
           </dl>
-          <div className="modal-note">
-            <p>
-              草稿有效至 {new Date(draft.expires_at).toLocaleTimeString('zh-CN')}
-              。源副本将保留，迁移结束后可手动清理。
+          {draft.total_count === draft.skipped_count && (
+            <p className="modal-note warn" role="status">
+              没有可迁移的图片，请返回修改迁移范围。
             </p>
-          </div>
+          )}
           {draft.skipReasons.length > 0 && (
             <table className="migration-skip-reasons">
               <thead>
                 <tr>
-                  <th>原因</th>
+                  <th>跳过原因</th>
                   <th>张数</th>
                 </tr>
               </thead>
@@ -204,6 +216,10 @@ export function MigrationCreateDialog({
               </tbody>
             </table>
           )}
+          <p className="modal-field-hint">
+            清单有效至 {new Date(draft.expires_at).toLocaleTimeString('zh-CN')}
+            。迁移完成后可手动清理源副本。
+          </p>
         </>
       ) : (
         <form
@@ -229,10 +245,13 @@ export function MigrationCreateDialog({
           }}
         >
           <section className="modal-form-group">
-            <h3>迁移方向</h3>
+            <h3>
+              <ArrowRightLeft size={16} />
+              迁移方向
+            </h3>
             <div className="migration-direction">
               {imageIds ? (
-                <div className="modal-note">已选择 {imageIds.length} 张图片。每批最多100张。</div>
+                <div className="modal-note">已选择 {imageIds.length} 张图片，每批最多 100 张。</div>
               ) : (
                 <>
                   <Field label="来源存储">
@@ -268,50 +287,48 @@ export function MigrationCreateDialog({
               </Field>
             </div>
           </section>
-          {!imageIds && (
-            <section className="modal-form-group">
-              <h3>来源范围</h3>
-              <div className="migration-source-fields">
-                <Field label="来源文件夹">
-                  <Select value={folder} onChange={(e) => setFolder(e.target.value)}>
-                    <option value="">该来源存储的全部文件夹</option>
-                    {folders.data?.items.map((f: any) => (
-                      <option key={f.id} value={f.id}>
-                        {f.name}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
+          <section className="modal-form-group">
+            <h3>
+              <Folder size={16} />
+              迁移范围
+            </h3>
+            {!imageIds && (
+              <Field label="来源文件夹">
+                <Select
+                  value={folder}
+                  onChange={(e) => {
+                    setFolder(e.target.value);
+                    if (!e.target.value) setChildren(false);
+                  }}
+                >
+                  <option value="">该来源存储的全部文件夹</option>
+                  <FolderOptions folders={folders.data?.items ?? []} />
+                </Select>
+              </Field>
+            )}
+            <div className="dialog-switches migration-options">
+              {!imageIds && (
                 <Check
                   label="包含子文件夹"
                   checked={children}
                   disabled={!folder}
                   onChange={(e) => setChildren(e.target.checked)}
                 />
-              </div>
-            </section>
-          )}
-          <section className="modal-form-group">
-            <h3>迁移选项</h3>
-
-            <Check
-              label="包含回收站图片（仍保留删除状态）"
-              checked={trash}
-              onChange={(e) => setTrash(e.target.checked)}
-            />
-            <p className="modal-field-hint">回收站中的图片也会被复制，删除状态保留。</p>
+              )}
+              <Check
+                label="包含回收站图片（仍保留删除状态）"
+                checked={trash}
+                onChange={(e) => setTrash(e.target.checked)}
+              />
+            </div>
           </section>
-          <div className="modal-note">
-            <p>只处理确认时的图片集合。</p>
-            <details>
-              <summary>查看说明</summary>
-              <p>迁空旧存储前，请先手动调整新上传目标。</p>
-              <p>复制和校验会读取、写入对象，云服务可能按流量计费。</p>
-            </details>
-          </div>
+          <details className="dialog-help">
+            <summary>查看迁移说明</summary>
+            <p>仅迁移清单中的图片。迁空旧存储前，请先手动调整新上传目标。</p>
+            <p>复制和校验会读写对象，云服务可能按流量计费。</p>
+          </details>
         </form>
       )}
-      <ActionFeedback action={action} />
     </Modal>
   );
 }
@@ -626,6 +643,7 @@ function MigrationDetails({ id, onChange }: { id: string; onChange: () => Promis
         onOpenChange={(v) => {
           if (!v && !action.pending) setConfirm(undefined);
         }}
+        icon={<TriangleAlert />}
         title={confirm === 'cleanup' ? '确认清理源副本' : '确认取消迁移'}
         description={
           confirm === 'cleanup'
@@ -633,7 +651,7 @@ function MigrationDetails({ id, onChange }: { id: string; onChange: () => Promis
             : '已完成的迁移会保留；未完成图片继续使用原存储，未提交的目标副本会清理。'
         }
       >
-        <p>
+        <p className="modal-note warn">
           {confirm === 'cleanup'
             ? `${t.retained_count} 个源对象，约 ${bytes(t.retained_bytes)}。目标不可用时会保留源副本。`
             : `已成功迁移 ${t.success_count} 张，取消不会回滚这些图片。`}

@@ -98,6 +98,7 @@ export function Modal({
   onOpenChange,
   title,
   description,
+  icon,
   children,
   footer,
   busy = false,
@@ -107,6 +108,7 @@ export function Modal({
   onOpenChange: (v: boolean) => void;
   title: string;
   description?: string;
+  icon?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
   busy?: boolean;
@@ -153,6 +155,11 @@ export function Modal({
           }}
         >
           <header className="modal-heading">
+            {icon && (
+              <span className="modal-symbol" aria-hidden="true">
+                {icon}
+              </span>
+            )}
             <DialogPrimitive.Title>{title}</DialogPrimitive.Title>
             <DialogPrimitive.Description className={description ? 'muted' : 'sr-only'}>
               {description ?? title}

@@ -1,4 +1,14 @@
 import { useState, useEffect } from 'react';
+import {
+  Cable,
+  ChevronDown,
+  FlaskConical,
+  Save,
+  SlidersHorizontal,
+  Sparkles,
+  Upload,
+} from 'lucide-react';
+import { folderRows } from './AdminFolders';
 import { api, json, useData, useAction } from './api';
 import { QueryFeedback, ActionFeedback, Field, Check, Button, Busy } from './components/ui';
 import { ProcessingEditor, processingDefaults } from './components/ProcessingEditor';
@@ -25,9 +35,6 @@ export function ProcessingSettings() {
           <h2>图片处理</h2>
           <p className="muted">策略只影响后续上传，已有图片可在编辑中重新处理。</p>
         </div>
-        <Button form="processing-settings" type="submit" disabled={action.pending}>
-          保存处理策略
-        </Button>
       </div>
       <QueryFeedback query={config} />
       <form
@@ -43,37 +50,50 @@ export function ProcessingSettings() {
           );
         }}
       >
-        <section className="panel">
-          <Field
-            label="单张图片上限（MB）"
-            hint="1–100MB，最大 4000 万像素。GIF 原样保存，最多 500 帧，按全部帧合计像素。"
-          >
-            <input
-              type="number"
-              min="1"
-              max="100"
-              required
-              value={limit}
-              onChange={(e) => setLimit(Number(e.target.value))}
-            />
-          </Field>
-          <Field label="单个 MP4 上限（MiB）" hint="1–1024 MiB，视频原样保存并自动生成封面。">
-            <input
-              type="number"
-              min="1"
-              max="1024"
-              required
-              value={videoLimit}
-              onChange={(e) => setVideoLimit(Number(e.target.value))}
-            />
-          </Field>
+        <section>
+          <h3>
+            <Upload size={17} />
+            上传限制
+          </h3>
+          <div className="form-grid">
+            <Field
+              label="单张图片上限（MB）"
+              hint="1–100MB，最大 4000 万像素。GIF 原样保存，最多 500 帧，按全部帧合计像素。"
+            >
+              <input
+                type="number"
+                min="1"
+                max="100"
+                required
+                value={limit}
+                onChange={(e) => setLimit(Number(e.target.value))}
+              />
+            </Field>
+            <Field label="单个 MP4 上限（MiB）" hint="1–1024 MiB，视频原样保存并自动生成封面。">
+              <input
+                type="number"
+                min="1"
+                max="1024"
+                required
+                value={videoLimit}
+                onChange={(e) => setVideoLimit(Number(e.target.value))}
+              />
+            </Field>
+          </div>
+        </section>
+        <section className="settings-group">
+          <h3>
+            <SlidersHorizontal size={17} />
+            默认处理策略
+          </h3>
           <ProcessingEditor value={policy} onChange={setPolicy} />
         </section>
         <div className="settings-actions">
           <ActionFeedback action={action} />
           <div className="settings-action-buttons">
             <Button type="submit" disabled={action.pending}>
-              {action.pending ? '正在提交…' : '保存更改'}
+              <Save size={16} />
+              {action.pending ? '正在提交…' : '保存处理策略'}
             </Button>
           </div>
         </div>
@@ -115,9 +135,6 @@ export function AISettings() {
           <h2>AI 视觉模型</h2>
           <p className="muted">发送预览图至模型，分类只使用已允许的文件夹，不修改图片公开性。</p>
         </div>
-        <Button form="ai-settings" type="submit" disabled={action.pending}>
-          保存模型配置
-        </Button>
       </div>
       <QueryFeedback query={config} />
       <form
@@ -128,9 +145,12 @@ export function AISettings() {
           void action.run(save);
         }}
       >
-        <section className="panel">
-          <section className="settings-group">
-            <h3>连接</h3>
+        <div className="model-settings">
+          <section>
+            <h3>
+              <Cable size={17} />
+              模型连接
+            </h3>
             <Field
               label="API Base URL"
               hint="填写兼容接口的基础地址，例如 https://example.com/v1，不包含 /chat/completions。"
@@ -195,8 +215,11 @@ export function AISettings() {
               </Field>
             </div>
           </section>
-          <section className="settings-group">
-            <h3>分类行为</h3>
+          <section>
+            <h3>
+              <Sparkles size={17} />
+              分类规则
+            </h3>
             <Check
               label="启用 AI 自动分类"
               checked={!!draft.enabled}
@@ -208,33 +231,45 @@ export function AISettings() {
               onChange={(e) => set('jsonMode', e.target.checked)}
             />
             <fieldset>
-              <legend>允许参与分类的文件夹</legend>
+              <legend>
+                允许参与分类的文件夹{' '}
+                <span className="badge info">已选 {draft.folderIds?.length ?? 0}</span>
+              </legend>
               <p className="muted">
                 与文件夹设置中的“参与 AI 自动分类”同步。API 调用还受密钥上传范围限制。
               </p>
-              {folders.data?.items
-                .filter((f: any) => !f.system)
-                .map((folder: any) => (
-                  <Check
-                    key={folder.id}
-                    label={`${folder.name}（${folder.effective_visibility === 'public' ? '公开' : '私有'}）`}
-                    checked={draft.folderIds?.includes(folder.id) ?? false}
-                    onChange={(e) =>
-                      set(
-                        'folderIds',
-                        e.target.checked
-                          ? [...(draft.folderIds ?? []), folder.id]
-                          : (draft.folderIds ?? []).filter((id: string) => id !== folder.id),
-                      )
-                    }
-                  />
-                ))}
+              <div className="model-folders">
+                {folderRows(folders.data?.items ?? [])
+                  .filter(({ folder }) => !folder.system)
+                  .map(({ folder, path }) => (
+                    <Check
+                      key={folder.id}
+                      label={`${path}（${folder.effective_visibility === 'public' ? '公开' : '私有'}）`}
+                      checked={draft.folderIds?.includes(folder.id) ?? false}
+                      onChange={(e) =>
+                        set(
+                          'folderIds',
+                          e.target.checked
+                            ? [...(draft.folderIds ?? []), folder.id]
+                            : (draft.folderIds ?? []).filter((id: string) => id !== folder.id),
+                        )
+                      }
+                    />
+                  ))}
+                {!folders.data?.items.some((f: any) => !f.system) && (
+                  <p className="muted">创建文件夹后即可在这里选择分类目标。</p>
+                )}
+              </div>
             </fieldset>
           </section>
-          <details className="settings-group settings-advanced">
-            <summary>
-              <h3>高级</h3>
-            </summary>
+        </div>
+        <details className="settings-group settings-advanced">
+          <summary>
+            <SlidersHorizontal size={17} />
+            高级设置
+            <ChevronDown size={16} />
+          </summary>
+          <div className="form-grid">
             <Field label="分类提示词">
               <textarea
                 value={draft.prompt ?? ''}
@@ -249,13 +284,13 @@ export function AISettings() {
                 maxLength={8000}
               />
             </Field>
-          </details>
-          <p className="muted">
-            测试使用内置蓝色测试图，不发送图库文件。配置模型会产生服务商请求费用时，请按需使用。
-          </p>
-        </section>
+          </div>
+        </details>
         <div className="settings-actions">
           <ActionFeedback action={action} />
+          {!action.error && !action.pending && (
+            <p className="muted">测试只发送内置测试图，服务商可能收取费用。</p>
+          )}
           <div className="settings-action-buttons">
             <Button
               type="button"
@@ -268,9 +303,13 @@ export function AISettings() {
                 }, '视觉输入和分类输出测试通过')
               }
             >
+              <FlaskConical size={16} />
               保存并测试模型
             </Button>
-            <Button disabled={action.pending}>{action.pending ? '正在提交…' : '保存更改'}</Button>
+            <Button disabled={action.pending}>
+              <Save size={16} />
+              {action.pending ? '正在提交…' : '保存模型配置'}
+            </Button>
           </div>
         </div>
       </form>

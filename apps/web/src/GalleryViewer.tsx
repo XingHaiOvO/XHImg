@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import {
   ArrowUpRight,
@@ -11,6 +11,7 @@ import {
   Plus,
   Play,
   ImageOff,
+  LoaderCircle,
 } from 'lucide-react';
 import type { ImageInfo } from '../../../packages/shared/src/index';
 import { useImageSource, useThumbnailSource } from './image-links';
@@ -18,7 +19,7 @@ import { absolute, bytes, copy, useNotice } from './api';
 import { Button } from './components/ui';
 import { animateEntrance } from './motion';
 
-export function VideoPreview({ source, image }: { source: string; image: Partial<ImageInfo> }) {
+function VideoPreview({ source, image }: { source: string; image: Partial<ImageInfo> }) {
   const [failed, setFailed] = useState(false);
   if (failed)
     return (
@@ -42,75 +43,104 @@ export function VideoPreview({ source, image }: { source: string; image: Partial
   );
 }
 
-export function MediaDetails({
+function MediaDetails({
   image,
   link,
-  showOpen = true,
+  folder,
+  actions,
+  close,
 }: {
   image: ImageInfo;
   link: ReturnType<typeof useImageSource>;
-  showOpen?: boolean;
+  folder?: string;
+  actions?: React.ReactNode;
+  close: () => void;
 }) {
   const notice = useNotice();
   const video = image.format === 'mp4';
+  const expired = !!image.urlExpiresAt && image.urlExpiresAt <= Date.now();
   return (
     <>
-      <div className="image-facts">
-        <span>
-          {image.width} × {image.height}
-        </span>
-        <span>{image.format?.toUpperCase()}</span>
-        <span>{bytes(image.size ?? 0)}</span>
+      <div className="viewer-panel-heading">
+        <h4>{video ? '视频详情' : '图片详情'}</h4>
+        <button aria-label="收起详情" onClick={close}>
+          <X size={17} />
+        </button>
       </div>
-      {image.description && <p>{image.description}</p>}
-      {image.tags?.length > 0 && (
-        <div className="tags">
-          {image.tags.map((t: string) => (
-            <span key={t}>{t}</span>
-          ))}
-        </div>
-      )}
-      <div className="button-row">
-        <Button
-          variant="secondary"
-          disabled={!!image.urlExpiresAt && image.urlExpiresAt <= Date.now()}
-          onClick={() =>
-            void copy(absolute(image.url ?? `/i/${image.id}`))
-              .then(() => notice(video ? '视频地址已复制' : '图片地址已复制'))
-              .catch(() => notice('复制失败，请手动复制', true))
-          }
-        >
-          <Copy size={16} />
-          {link.direct ? '复制 S3 临时地址' : '复制直链'}
-        </Button>
-        {link.direct && (
+      <div className="viewer-panel-body" key={image.id}>
+        <strong>{image.name}</strong>
+        {image.description && <p>{image.description}</p>}
+        {image.tags?.length > 0 && (
+          <div className="tags">
+            {image.tags.map((tag) => (
+              <span key={tag}>{tag}</span>
+            ))}
+          </div>
+        )}
+        <dl className="image-facts">
+          {folder && (
+            <div>
+              <dt>文件夹</dt>
+              <dd>{folder}</dd>
+            </div>
+          )}
+          {image.width > 0 && image.height > 0 && (
+            <div>
+              <dt>分辨率</dt>
+              <dd>
+                {image.width} × {image.height}
+              </dd>
+            </div>
+          )}
+          {image.format && (
+            <div>
+              <dt>格式</dt>
+              <dd>{image.format.toUpperCase()}</dd>
+            </div>
+          )}
+          {image.size != null && (
+            <div>
+              <dt>文件大小</dt>
+              <dd>{bytes(image.size)}</dd>
+            </div>
+          )}
+        </dl>
+        <div className="button-row">
           <Button
             variant="secondary"
+            disabled={expired}
             onClick={() =>
-              void copy(absolute(link.logical))
-                .then(() => notice('站内地址已复制'))
+              void copy(absolute(image.url ?? `/i/${image.id}`))
+                .then(() => notice(video ? '视频地址已复制' : '图片地址已复制'))
                 .catch(() => notice('复制失败，请手动复制', true))
             }
           >
-            复制站内地址
+            <Copy size={15} />
+            {link.direct ? '复制 S3 临时地址' : '复制直链'}
           </Button>
+          {link.direct && (
+            <Button
+              variant="secondary"
+              onClick={() =>
+                void copy(absolute(link.logical))
+                  .then(() => notice('站内地址已复制'))
+                  .catch(() => notice('复制失败，请手动复制', true))
+              }
+            >
+              复制站内地址
+            </Button>
+          )}
+        </div>
+        {link.direct && (
+          <p className="muted">
+            {expired
+              ? 'S3 临时地址已过期，当前通过站内地址重新加载。'
+              : 'S3 临时地址最长有效 5 分钟。'}{' '}
+            长期引用请复制站内地址。
+          </p>
         )}
-        {showOpen && (
-          <Button asChild variant="ghost">
-            <a href={link.source} target="_blank" rel="noreferrer">
-              {video ? '打开视频' : '打开原图'} <ArrowUpRight size={15} />
-            </a>
-          </Button>
-        )}
+        {actions}
       </div>
-      {link.direct && (
-        <p className="muted">
-          {image.urlExpiresAt && image.urlExpiresAt <= Date.now()
-            ? 'S3 临时地址已过期，当前通过站内地址重新加载。'
-            : 'S3 临时地址最长有效 5 分钟。'}{' '}
-          长期引用请复制站内地址。
-        </p>
-      )}
     </>
   );
 }
@@ -130,10 +160,14 @@ function StripItem({
     const button = ref.current;
     if (active && button) {
       const strip = button.parentElement!;
-      strip.scrollTo({
-        left: button.offsetLeft + (button.offsetWidth - strip.clientWidth) / 2,
-        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-      });
+      const observer = new ResizeObserver(() =>
+        strip.scrollTo({
+          left: button.offsetLeft + (button.offsetWidth - strip.clientWidth) / 2,
+          behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+        }),
+      );
+      observer.observe(strip);
+      return () => observer.disconnect();
     }
   }, [active]);
   return (
@@ -160,9 +194,12 @@ function StripItem({
   );
 }
 
-type ViewerProps = {
+export type ViewerSelection = {
   items: ImageInfo[];
   initialIndex: number;
+};
+
+type ViewerProps = ViewerSelection & {
   folders?: { id: string; name: string }[];
   actions?: (image: ImageInfo) => React.ReactNode;
   close: () => void;
@@ -216,6 +253,9 @@ function pinch(points: Map<number, Point>) {
 
 function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProps) {
   const [index, setIndex] = useState(initialIndex);
+  const notice = useNotice();
+  const panelId = useId();
+  const infoButton = useRef<HTMLButtonElement>(null);
   const [details, setDetails] = useState(!!actions && !!items[initialIndex].urlExpiresAt);
   const [percent, setPercent] = useState(100);
   const stage = useRef<HTMLDivElement>(null);
@@ -308,16 +348,13 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
     start.current = null;
     transform.current = { zoom: 1, x: 0, y: 0 };
     setPercent(100);
-    if (!actions) setDetails(false);
     setIndex(target);
   }
 
   useLayoutEffect(() => {
     const area = stage.current!;
     if (!direction.current) {
-      const origin = document
-        .querySelectorAll('.gallery-item')
-        [initialIndex]?.getBoundingClientRect();
+      const origin = document.activeElement?.closest('.image-thumb')?.getBoundingClientRect();
       if (!origin) return;
       const target = area.getBoundingClientRect();
       const x = origin.left + origin.width / 2 - target.left - target.width / 2;
@@ -338,7 +375,7 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
       330,
     );
     return () => animation?.cancel();
-  }, [index, initialIndex]);
+  }, [index]);
 
   useEffect(() => {
     const area = stage.current!;
@@ -416,7 +453,14 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
   }
   useEffect(() => {
     const keydown = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.altKey || e.metaKey || e.target instanceof HTMLVideoElement) return;
+      if (
+        e.ctrlKey ||
+        e.altKey ||
+        e.metaKey ||
+        e.target instanceof HTMLVideoElement ||
+        stage.current?.closest('[aria-hidden="true"]')
+      )
+        return;
       if (e.key === 'ArrowLeft') select(index - 1);
       else if (e.key === 'ArrowRight') select(index + 1);
       else if (e.key === '+' || e.key === '=')
@@ -443,20 +487,23 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
         />
       )}
       <div className="viewer-details">
-        <div aria-live="polite">
+        <div className="viewer-heading" aria-live="polite">
           <Dialog.Title asChild>
-            <h3 title={image.name}>{image.name}</h3>
+            <h3 title={image.name}>{image.name || (video ? '视频预览' : '图片预览')}</h3>
           </Dialog.Title>
           <small className="viewer-meta">
-            {folder && folder.name + ' · '}
-            {image.width} × {image.height} · {image.format?.toUpperCase()}
+            {[
+              folder?.name,
+              image.width && image.height ? `${image.width} × ${image.height}` : '',
+              image.format?.toUpperCase(),
+              image.size != null ? bytes(image.size) : '',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </small>
         </div>
-        <span className="viewer-position">
-          {index + 1} / {items.length}
-        </span>
         {!video && (
-          <div className="viewer-zoom">
+          <div className="viewer-zoom" role="group" aria-label="图片缩放">
             <button
               aria-label="缩小"
               title="缩小 (-)"
@@ -483,34 +530,59 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
             </button>
           </div>
         )}
-        <button
-          className="viewer-info"
-          aria-label="详情与复制链接"
-          title="详情与复制链接"
-          aria-expanded={details}
-          onClick={() => setDetails(!details)}
-        >
-          <Info size={18} />
-        </button>
-        <a
-          className="viewer-open"
-          href={link.source}
-          target="_blank"
-          rel="noreferrer"
-          aria-label={video ? '打开视频' : '打开原图'}
-        >
-          <span>{video ? '打开视频' : '打开原图'}</span>
-          <ArrowUpRight size={18} />
-        </a>
-        <Dialog.Close className="viewer-close" aria-label="关闭" title="关闭 (Esc)">
-          <X size={18} />
-        </Dialog.Close>
+        <div className="viewer-tools">
+          <button
+            className="viewer-copy"
+            aria-label={link.direct ? '快速复制站内链接' : '快速复制链接'}
+            title={link.direct ? '复制站内地址' : '复制直链'}
+            onClick={() =>
+              void copy(absolute(link.direct ? link.logical : (image.url ?? link.logical)))
+                .then(() => notice(link.direct ? '站内地址已复制' : '链接已复制'))
+                .catch(() => notice('复制失败，请在详情中重试', true))
+            }
+          >
+            <Copy size={17} />
+          </button>
+          <button
+            ref={infoButton}
+            className="viewer-info"
+            aria-label="详情与复制链接"
+            title="详情与复制链接"
+            aria-controls={details ? panelId : undefined}
+            aria-expanded={details}
+            onClick={() => setDetails(!details)}
+          >
+            <Info size={18} />
+          </button>
+          <a
+            className="viewer-open"
+            href={link.source}
+            target="_blank"
+            rel="noreferrer"
+            title={video ? '打开视频' : '打开原图'}
+            aria-label={video ? '打开视频' : '打开原图'}
+          >
+            <span>{video ? '打开视频' : '打开原图'}</span>
+            <ArrowUpRight size={18} />
+          </a>
+          <Dialog.Close className="viewer-close" aria-label="关闭" title="关闭 (Esc)">
+            <X size={18} />
+          </Dialog.Close>
+        </div>
       </div>
       {details && (
-        <div className="viewer-panel">
-          <MediaDetails image={image} link={link} showOpen={false} />
-          {actions?.(image)}
-        </div>
+        <aside id={panelId} className="viewer-panel" aria-label="媒体详情">
+          <MediaDetails
+            image={image}
+            link={link}
+            folder={folder?.name}
+            actions={actions?.(image)}
+            close={() => {
+              setDetails(false);
+              infoButton.current?.focus();
+            }}
+          />
+        </aside>
       )}
       <button
         className="viewer-prev"
@@ -554,6 +626,7 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
               } as React.CSSProperties
             }
           >
+            <LoaderCircle className="viewer-loading spin" size={26} aria-label="正在加载图片" />
             <img
               ref={photo}
               className="viewer-photo"
@@ -562,7 +635,13 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
               draggable={false}
               onError={link.onError}
               onLoad={(e) => {
-                e.currentTarget.dataset.loaded = 'true';
+                const node = e.currentTarget;
+                node.dataset.loaded = 'true';
+                if (node.naturalHeight)
+                  node.parentElement?.style.setProperty(
+                    '--ratio',
+                    String(node.naturalWidth / node.naturalHeight),
+                  );
                 paint();
               }}
             />
@@ -577,12 +656,17 @@ function ViewerBody({ items, initialIndex, folders, close, actions }: ViewerProp
       >
         <ChevronRight />
       </button>
-      <nav className="viewer-strip" aria-label="切换图片" hidden={single}>
-        {!single &&
-          items.map((item, i) => (
-            <StripItem key={item.id} image={item} active={index === i} select={() => select(i)} />
-          ))}
-      </nav>
+      <div className="viewer-filmstrip" hidden={single}>
+        <span className="viewer-position" aria-live="polite">
+          {index + 1} / {items.length}
+        </span>
+        <nav className="viewer-strip" aria-label="切换图片">
+          {!single &&
+            items.map((item, i) => (
+              <StripItem key={item.id} image={item} active={index === i} select={() => select(i)} />
+            ))}
+        </nav>
+      </div>
     </>
   );
 }

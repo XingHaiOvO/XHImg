@@ -16,10 +16,10 @@ import {
   Play,
 } from 'lucide-react';
 import { api, useData, useNotice, copy, absolute } from './api';
-import { Select, Pagination, Button, Busy, Modal } from './components/ui';
+import { Select, Pagination, Button, Busy } from './components/ui';
 import type { ImageInfo } from '../../../packages/shared/src/index';
-import { GalleryViewer, VideoPreview, MediaDetails } from './GalleryViewer';
-import { useThumbnailSource, useImageSource } from './image-links';
+import { GalleryViewer } from './GalleryViewer';
+import { useThumbnailSource } from './image-links';
 import { useSiteSettings } from './site-settings';
 import { animateEntrance } from './motion';
 
@@ -135,57 +135,6 @@ export function Thumbnail({
         </span>
       )}
     </button>
-  );
-}
-export function Preview({
-  image,
-  close,
-  extra,
-}: {
-  image: any;
-  close: () => void;
-  extra?: React.ReactNode;
-}) {
-  const link = useImageSource(image ?? {});
-  const video = image?.format === 'mp4';
-  return (
-    <Modal
-      open={!!image}
-      onOpenChange={(v) => {
-        if (!v) close();
-      }}
-      title={image?.name ?? '图片预览'}
-    >
-      {image && (
-        <>
-          <div className="preview-image">
-            {video ? (
-              <VideoPreview key={link.source} source={link.source} image={image} />
-            ) : link.failed ? (
-              <div className="empty" role="alert">
-                <ImageOff size={28} />
-                <p>图片加载失败</p>
-                <Button variant="secondary" onClick={link.retry}>
-                  重试图片
-                </Button>
-              </div>
-            ) : (
-              <img
-                key={link.source}
-                src={link.source}
-                onError={link.onError}
-                onLoad={(event) => {
-                  event.currentTarget.dataset.loaded = 'true';
-                }}
-                alt={image.name ?? '图片'}
-              />
-            )}
-          </div>
-          <MediaDetails image={image} link={link} />
-          {extra}
-        </>
-      )}
-    </Modal>
   );
 }
 type ServiceMedia = Partial<ImageInfo> & Pick<ImageInfo, 'url'>;

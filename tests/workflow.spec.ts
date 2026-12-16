@@ -207,6 +207,8 @@ test('scoped multi-resource key form, site settings and dark theme work in the b
   await page.getByRole('button', { name: 'API Key', exact: true }).click();
   await page.getByRole('button', { name: '创建密钥', exact: true }).click();
   const dialog = page.getByRole('dialog');
+  const uploadPreset = dialog.getByRole('button', { name: '上传', exact: true });
+  await expect(uploadPreset).toHaveAttribute('aria-pressed', 'true');
   await dialog.getByLabel('密钥名称').fill('独立应用');
   await dialog.getByLabel('图片读取', { exact: true }).check();
   await dialog.getByLabel('私有图片读取', { exact: true }).check();
@@ -215,6 +217,8 @@ test('scoped multi-resource key form, site settings and dark theme work in the b
   await first.getByLabel('目标资源').selectOption({ label: '旅行' });
   await dialog.getByRole('button', { name: '添加范围' }).click();
   const second = dialog.getByRole('group', { name: '范围 2', exact: true });
+  await expect(second.getByLabel('授权类型')).toBeFocused();
+  await expect(uploadPreset).toHaveAttribute('aria-pressed', 'false');
   await second.getByLabel('授权类型').selectOption('service');
   await second.getByLabel('目标资源').selectOption({ label: '旅行随机图' });
   await dialog.getByLabel('每分钟请求上限').fill('0');
@@ -223,9 +227,24 @@ test('scoped multi-resource key form, site settings and dark theme work in the b
   await expect(dialog.locator('.secret-value')).toContainText('xh_');
   await dialog.getByRole('button', { name: '关闭', exact: true }).click();
   await expect(page.getByText('独立应用', { exact: true })).toBeVisible();
+  const desktop = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: '创建密钥', exact: true }).click();
+  await expect(dialog.getByLabel('密钥名称')).toHaveValue('');
+  await expect(dialog.getByLabel('授权类型')).toHaveCount(1);
+  await expect(dialog.getByRole('button', { name: '创建并显示密钥' })).toBeInViewport({ ratio: 1 });
+  await dialog.getByRole('button', { name: '取消', exact: true }).click();
+  const categories = page.getByRole('navigation', { name: '设置分类' });
+  await expect(categories.getByRole('button', { name: '管理员安全' })).toBeInViewport({ ratio: 1 });
+  const keyRow = page.getByRole('row').filter({ hasText: '独立应用' });
+  await expect(keyRow.getByRole('button', { name: '撤销' })).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.setViewportSize(desktop);
   await expect(page.locator('body')).not.toContainText(/xh_[a-f0-9]{64}/);
   await page.getByRole('button', { name: '站点设置', exact: true }).click();
   await page.getByLabel('站点名称').fill('XHImg 测试');
+  await expect(page.locator('.site-sample')).toContainText('XHImg 测试');
+  await expect(page.getByRole('button', { name: '保存站点设置' })).toHaveCount(1);
   await page.locator('#site-settings').getByRole('button', { name: '保存站点设置' }).click();
   await expect(page.getByRole('link', { name: 'XHImg 测试 首页' })).toBeVisible();
   await expect(page).toHaveTitle(/XHImg 测试/);
@@ -262,12 +281,24 @@ test('processing settings, interrupted transfer, refresh/reselect resume and AI 
   await expect(page.locator('.notice[role=status]')).toContainText('视觉输入和分类输出测试通过');
   await page.getByRole('link', { name: '智能整理', exact: true }).click();
   await page.getByRole('button', { name: '手动任务', exact: true }).click();
+  const targets = page.locator('.manual-summary details');
+  await expect(targets.locator('summary')).toContainText('1 个');
+  for (const open of [false, true]) {
+    if (open) await targets.locator('summary').click();
+    expect(await targets.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  }
   await page.getByLabel('来源文件夹').selectOption({ label: '旅行' });
   await page.getByLabel('搜索已有图片').fill('does-not-exist');
   await expect(page.getByText('没有符合条件的图片。')).toBeVisible();
   await page.getByLabel('搜索已有图片').fill('e2e-image');
   await expect(page.getByText('尚未分类', { exact: true })).toBeVisible();
-  await page.getByLabel('选择 e2e-image.png').check();
+  await page.getByText('e2e-image.png', { exact: true }).click();
+  const selectedImage = page.getByLabel('选择 e2e-image.png');
+  await expect(selectedImage).toBeChecked();
+  await page.getByRole('button', { name: '移除已选图片 e2e-image.png' }).click();
+  await expect(selectedImage).not.toBeChecked();
+  await expect(page.getByRole('button', { name: '执行整理', exact: true })).toBeDisabled();
+  await selectedImage.check();
   await page.screenshot({ path: 'test-results/manual-classification-desktop.png', fullPage: true });
   await page.getByRole('button', { name: '执行整理', exact: true }).click();
   await expect(page.locator('.notice[role=status]')).toContainText('已安排 1 张图片整理');
@@ -589,6 +620,7 @@ test('storage migration previews selected and filtered images, preserves access 
   await expect(dialog.getByLabel('包含回收站图片（仍保留删除状态）')).not.toBeChecked();
   await dialog.getByRole('button', { name: '预览迁移清单', exact: true }).click();
   await expect(dialog.locator('.migration-preview')).toContainText('清单已冻结：0 张');
+  await expect(dialog.getByText('没有可迁移的图片，请返回修改迁移范围。')).toBeVisible();
   await expect(dialog.getByRole('button', { name: '确认执行迁移', exact: true })).toBeDisabled();
   await dialog.getByRole('button', { name: '关闭', exact: true }).click();
   await page.locator('.migration-task').filter({ hasText: '已完成' }).click();
@@ -840,6 +872,63 @@ test('task polling is serial, pauses when hidden and stops after active tasks fi
     )
     .toBe(true);
   await page.screenshot({ path: 'test-results/admin-organization-mobile.png', fullPage: true });
+});
+
+test('mobile task review opens the selected image and resets the archive destination', async ({
+  page,
+}) => {
+  await loginInteractions(page);
+  const items = ['晨光', '暮色'].map((name, i) => ({
+    id: 'review-' + i,
+    name: name + '.png',
+    url: '/coast.webp?review=' + i,
+    thumbnailUrl: '/coast.webp?thumb=' + i,
+    format: 'webp',
+    width: 2172,
+    height: 724,
+    folderId: 'uncategorized',
+    classificationStatus: 'unmatched',
+  }));
+  await page.route('**/api/v1/admin/classification?**', (route) =>
+    route.fulfill({ json: { items, total: items.length } }),
+  );
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/admin/organize');
+  await page.getByRole('button', { name: '无法匹配', exact: true }).click();
+  await expect(page.getByRole('button', { name: '任务记录', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await page
+    .getByRole('row')
+    .filter({ hasText: '暮色.png' })
+    .getByRole('button', { name: '查看', exact: true })
+    .click();
+  await expect(page.getByRole('heading', { name: '暮色.png' })).toBeVisible();
+  const opener = page.getByRole('button', { name: '查看 暮色.png', exact: true });
+  await opener.click();
+  const preview = page.getByRole('dialog');
+  await expect(preview).toHaveAccessibleName('暮色.png');
+  await preview.getByRole('button', { name: '下一张' }).click();
+  await expect(preview).toHaveAccessibleName('晨光.png');
+  await preview.getByRole('button', { name: '详情与复制链接' }).click();
+  const panel = preview.getByRole('complementary', { name: '媒体详情' });
+  await expect(panel).toBeInViewport();
+  const photo = await preview.getByRole('img').boundingBox();
+  expect(photo!.y + photo!.height).toBeLessThanOrEqual((await panel.boundingBox())!.y);
+  await page.keyboard.press('Escape');
+  await expect(opener).toBeFocused();
+  const target = page.getByLabel('归档到文件夹');
+  await target.selectOption('uncategorized');
+  const confirm = page.getByRole('button', { name: '确认归档' });
+  await expect(confirm).toBeEnabled();
+  await page.getByRole('button', { name: '下一张' }).click();
+  await expect(page.getByRole('heading', { name: '晨光.png' })).toBeVisible();
+  await expect(target).toHaveValue('');
+  await expect(confirm).toBeDisabled();
+  await page.getByRole('button', { name: '批量列表' }).click();
+  await expect(page.getByLabel('全选本页整理任务')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 test('migration controls and key revocation use confirmations and retain retry actions', async ({
