@@ -281,6 +281,72 @@ test('refresh highlight stays on its own control and grouped refresh uses each e
   await expect.poll(background).toBe(initial);
   await page.getByRole('link', { name: '接口文档' }).last().click();
   await expect(page.locator('pre').first()).toContainText('/api/v1/random/1');
-  await page.getByRole('button', { name: '山间', exact: true }).click();
+  await page.getByRole('combobox', { name: '选择随机服务' }).selectOption({ label: '山间' });
   await expect(page.locator('pre').first()).toContainText('/api/v1/random/0');
+  expect(calls).toEqual([2, 2]);
+});
+
+test('public docs keep service, response type, address and copied examples in sync', async ({
+  page,
+}) => {
+  const items = [
+    { id: 'a', name: '风景', url: '/api/v1/random/landscape', mediaType: 'image' },
+    { id: 'b', name: '短片', url: '/api/v1/random/clips', mediaType: 'video' },
+    { id: 'c', name: '混合', url: '/api/v1/random/mixed', mediaType: 'mixed' },
+  ];
+  await page.route('**/api/v1/public/services', (route) => route.fulfill({ json: { items } }));
+  await page.addInitScript(() => {
+    navigator.clipboard.writeText = async (text) => {
+      window.name = text;
+    };
+  });
+  await page.goto('/docs?endpoint=/api/v1/random/clips');
+  const service = page.getByRole('combobox', { name: '选择随机服务' });
+  await expect(service).toHaveValue(items[1].url);
+  const demo = page.locator('#random-images');
+  const image = demo.getByRole('button', { name: '图片直出' });
+  const video = demo.getByRole('button', { name: '视频地址' });
+  await expect(image).toHaveCount(0);
+  await video.click();
+  await demo.getByRole('button', { name: 'JavaScript' }).click();
+  const url = new URL(items[1].url + '?mode=json&mediaType=video', page.url()).href;
+  await expect(demo.getByRole('link', { name: '打开接口' })).toHaveAttribute('href', url);
+  await demo.getByRole('button', { name: '复制请求地址' }).click();
+  await expect.poll(() => page.evaluate(() => window.name)).toBe(url);
+  await demo.getByRole('button', { name: '复制代码' }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.name))
+    .toBe(await demo.locator('pre').textContent());
+  await expect(demo.locator('pre')).toContainText(url);
+  await service.selectOption(items[0].url);
+  await expect(video).toHaveCount(0);
+  await expect(demo.locator('pre')).toContainText(items[0].url + '?mode=image');
+  await service.selectOption(items[2].url);
+  await expect(video).toBeVisible();
+  await image.click();
+  await demo.getByRole('button', { name: 'HTML' }).click();
+  await expect(demo.locator('pre')).toContainText(items[2].url + '?mode=image');
+  await demo.getByRole('button', { name: '服务默认' }).click();
+  await expect(demo.getByRole('link', { name: '打开接口' })).toHaveAttribute(
+    'href',
+    new URL(items[2].url, page.url()).href,
+  );
+});
+
+test('public docs support direct section links and narrow screen navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/docs#authorized-upload');
+  const nav = page.getByRole('navigation', { name: '文档目录' });
+  await expect(nav.getByRole('link', { name: '授权上传' })).toHaveAttribute(
+    'aria-current',
+    'location',
+  );
+  await expect(page.getByRole('heading', { name: '授权上传' })).toBeInViewport();
+  await page.getByRole('button', { name: '视频上传' }).click();
+  await expect(page.locator('#authorized-upload pre')).toContainText('mediaType=video');
+  await nav.getByRole('link', { name: '错误处理' }).click();
+  await expect(page.getByRole('heading', { name: '错误与限流' })).toBeInViewport();
+  expect(await nav.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

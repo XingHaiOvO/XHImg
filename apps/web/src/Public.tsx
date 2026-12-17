@@ -9,6 +9,11 @@ import {
   RefreshCw,
   Code2,
   BookOpen,
+  Upload,
+  KeyRound,
+  CircleAlert,
+  FileJson,
+  Info,
   Check,
   Maximize2,
   ImageOff,
@@ -815,220 +820,332 @@ export function Gallery() {
     </main>
   );
 }
-export function Docs() {
+const docsSections = [
+  { id: 'random-images', title: '随机服务', icon: Shuffle },
+  { id: 'authorized-upload', title: '授权上传', icon: Upload },
+  { id: 'private-resources', title: '私有访问', icon: KeyRound },
+  { id: 'errors-and-limits', title: '错误处理', icon: CircleAlert },
+];
+
+function DocsNav() {
+  const [active, setActive] = useState(docsSections[0].id);
+  useEffect(() => {
+    const sections = docsSections.map(({ id }) => document.getElementById(id)!);
+    sections
+      .find((section) => section.id === location.hash.slice(1))
+      ?.scrollIntoView({ behavior: 'instant' });
+    function updateSection() {
+      const atEnd =
+        window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+      const current = sections.filter((section) => section.getBoundingClientRect().top <= 100);
+      setActive((atEnd ? sections : current).at(-1)?.id ?? sections[0].id);
+    }
+    updateSection();
+    window.addEventListener('scroll', updateSection, { passive: true });
+    window.addEventListener('resize', updateSection);
+    return () => {
+      window.removeEventListener('scroll', updateSection);
+      window.removeEventListener('resize', updateSection);
+    };
+  }, []);
+  return (
+    <aside>
+      <b>
+        <BookOpen size={20} /> API 文档
+      </b>
+      <nav className="docs-toc" aria-label="文档目录">
+        {docsSections.map(({ id, title, icon: Icon }) => (
+          <a key={id} href={`#${id}`} aria-current={active === id ? 'location' : undefined}>
+            <Icon size={17} />
+            {title}
+          </a>
+        ))}
+      </nav>
+      <a className="docs-spec" href="/api/v1/openapi.json" target="_blank" rel="noreferrer">
+        <FileJson size={17} /> OpenAPI <ArrowUpRight size={15} />
+      </a>
+    </aside>
+  );
+}
+
+const responseModes = {
+  image: { label: '图片直出', short: '图片', hint: '直接返回图片内容，可用作网页图片或背景。' },
+  json: { label: 'JSON', short: 'JSON', hint: '返回资源地址、格式、尺寸和缩略图等信息。' },
+  redirect: { label: '302 跳转', short: '302', hint: '通过 Location 响应头跳转到本次选中的资源。' },
+  video: {
+    label: '视频地址',
+    short: '视频',
+    hint: '只抽取 MP4。用返回的固定地址播放和拖动进度，避免重复抽取。',
+  },
+  default: {
+    label: '服务默认',
+    short: '默认',
+    hint: '不指定 mode，使用管理员为当前服务设置的默认响应。',
+  },
+};
+type ResponseMode = keyof typeof responseModes;
+
+function requestExamples(url: string, mode: ResponseMode) {
+  const json = mode === 'json' || mode === 'video';
+  const examples: Record<string, string> = {};
+  if (mode === 'image') examples.HTML = `<img src="${url}" alt="随机图片" />`;
+  examples.cURL = json ? `curl '${url}'` : `curl -L '${url}' -o resource`;
+  const result =
+    mode === 'video'
+      ? `const video = await response.json();\ndocument.querySelector('video').src = new URL(video.url, response.url).href;`
+      : mode === 'json'
+        ? `const item = await response.json();\nconsole.log(new URL(item.url, response.url).href, item.width, item.height);`
+        : `const data = await response.blob();\nconsole.log(data.type, data.size);`;
+  examples.JavaScript = `const response = await fetch('${url}');\nif (!response.ok) throw new Error('资源暂不可用');\n${result}`;
+  examples.Python = `import requests\n\nresponse = requests.get('${url}', timeout=30)\nresponse.raise_for_status()\n${json ? "print(response.json()['url'])" : "with open('resource', 'wb') as file:\n    file.write(response.content)"}`;
+  return examples;
+}
+
+function RandomDocs() {
   const marker = useActiveMarker();
   const [params, setParams] = useSearchParams();
-  const { data } = useData<{ items: PublicService[] }>('public/services');
+  const { data, loading, error, reload } = useData<{ items: PublicService[] }>('public/services');
   const requested = params.get('endpoint') ?? '';
   const services = data?.items ?? [];
-  const safeEndpoint = /^\/api\/v1\/(?:random(?:\/[\w-]+)?|folders\/[\w-]+\/random)$/.test(
-    requested,
-  )
+  const endpoint = /^\/api\/v1\/(?:random(?:\/[\w-]+)?|folders\/[\w-]+\/random)$/.test(requested)
     ? requested
     : (services[0]?.url ?? '/api/v1/random');
-  const mediaType = services.find((s) => s.url === safeEndpoint)?.mediaType;
-  const videoOnly = mediaType === 'video';
-  const bodyRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const selected = bodyRef.current?.querySelector<HTMLElement>('.tabs [aria-pressed="true"]');
-    const tabs = selected?.parentElement;
-    if (!selected || !tabs || tabs.scrollWidth <= tabs.clientWidth) return;
-    tabs.scrollLeft = selected.offsetLeft - (tabs.clientWidth - selected.offsetWidth) / 2;
-  }, [data, safeEndpoint]);
-  const [toc, setToc] = useState<{ id: string; title: string }[]>([]);
-  const [activeSection, setActiveSection] = useState('');
-  useEffect(() => {
-    const sections = Array.from(
-      bodyRef.current?.querySelectorAll<HTMLElement>('section[id]') ?? [],
-    );
-    setToc(
-      sections.map((section) => ({
-        id: section.id,
-        title: section.querySelector('h1, h2')?.textContent ?? '',
-      })),
-    );
-    setActiveSection(sections[0]?.id ?? '');
-    const observer = new IntersectionObserver(
-      () => {
-        const offset = window.matchMedia('(max-width: 900px)').matches ? 96 : 32;
-        const current = sections.find((section) => {
-          const bounds = section.getBoundingClientRect();
-          return bounds.bottom > offset && bounds.top < window.innerHeight * 0.45;
-        });
-        if (current) setActiveSection(current.id);
-        else if (sections[0] && sections[0].getBoundingClientRect().top >= offset)
-          setActiveSection(sections[0].id);
-      },
-      { rootMargin: '-32px 0px -55% 0px', threshold: 0 },
-    );
-    sections.forEach((section) => observer.observe(section));
-    return () => observer.disconnect();
-  }, []);
-  useEffect(() => {
-    const link = document.querySelector<HTMLElement>('.docs-toc [aria-current="location"]');
-    const nav = link?.parentElement;
-    if (!link || !nav) return;
-    if (link.offsetLeft < nav.scrollLeft) nav.scrollLeft = link.offsetLeft;
-    else if (link.offsetLeft + link.offsetWidth > nav.scrollLeft + nav.clientWidth)
-      nav.scrollLeft = link.offsetLeft + link.offsetWidth - nav.clientWidth;
-  }, [activeSection]);
+  const service = services.find((s) => s.url === endpoint);
+  const mediaLabel = { image: '图片', video: '视频', mixed: '媒体' }[service?.mediaType ?? 'mixed'];
+  const [selectedMode, setMode] = useState<ResponseMode>('image');
+  const modes = (Object.keys(responseModes) as ResponseMode[]).filter((mode) => {
+    if (mode === 'image') return service?.mediaType !== 'video';
+    if (mode === 'video') return service?.mediaType !== 'image';
+    return true;
+  });
+  const mode = modes.includes(selectedMode) ? selectedMode : modes[0];
+  const query =
+    mode === 'video' ? '?mode=json&mediaType=video' : mode === 'default' ? '' : `?mode=${mode}`;
+  const url = absolute(endpoint + query);
   return (
-    <main className="wrap inner docs-page">
-      <aside>
-        <b>
-          <BookOpen size={18} /> API 文档
-        </b>
-        <nav className="docs-toc" aria-label="文档目录">
-          {toc.map((item) => (
-            <a
-              key={item.id}
-              href={`#${item.id}`}
-              aria-current={activeSection === item.id ? 'location' : undefined}
-              onClick={() => setActiveSection(item.id)}
+    <section id="random-images">
+      <h1>随机{mediaLabel} API</h1>
+      <p>公开服务无需密钥。选择响应方式后，可直接打开接口或复制示例代码。</p>
+      <div className="docs-console">
+        <div className="docs-controls">
+          <div>
+            <label htmlFor="docs-service">选择服务</label>
+            <Select
+              id="docs-service"
+              aria-label="选择随机服务"
+              value={endpoint}
+              disabled={!services.length}
+              onChange={(e) => setParams({ endpoint: e.target.value }, { replace: true })}
             >
-              {item.title}
-            </a>
-          ))}
-        </nav>
-      </aside>
-      <div className="docs-body" ref={bodyRef}>
-        <section id="random-images">
-          <h1>随机图片</h1>
-          <p>公开服务无需密钥。选择服务后，复制下方示例即可在网页中引用。</p>
-          {services.length > 0 && (
-            <div className="tabs" role="group" aria-label="选择随机服务">
-              {services.map((service) => (
+              {!service && (
+                <option value={endpoint} disabled>
+                  {loading ? '正在加载…' : '示例接口'}
+                </option>
+              )}
+              {services.map((s) => (
+                <option key={s.id} value={s.url}>
+                  {s.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <span>响应方式</span>
+            <div className="tabs" role="group" aria-label="响应方式">
+              {modes.map((key) => (
                 <button
-                  key={service.id}
-                  ref={service.url === safeEndpoint ? marker : undefined}
-                  aria-pressed={service.url === safeEndpoint}
-                  onClick={() => setParams({ endpoint: service.url }, { replace: true })}
+                  key={key}
+                  aria-label={responseModes[key].label}
+                  ref={mode === key ? marker : undefined}
+                  aria-pressed={mode === key}
+                  onClick={() => setMode(key)}
                 >
-                  {service.name}
+                  <span>{responseModes[key].label}</span>
+                  <span className="mode-short">{responseModes[key].short}</span>
                 </button>
               ))}
             </div>
-          )}
-          <details className="api-meta">
-            <summary>接口地址与认证</summary>
-            <dl className="docs-meta">
-              <div>
-                <dt>Base URL</dt>
-                <dd>
-                  <code>{absolute('/api/v1')}</code>
-                </dd>
-              </div>
-              <div>
-                <dt>Auth</dt>
-                <dd>
-                  <code>Authorization: Bearer &lt;API_KEY&gt;</code>
-                </dd>
-              </div>
-              <div>
-                <dt>Response</dt>
-                <dd>
-                  <code>image/* · 302 · application/json</code>
-                </dd>
-              </div>
-            </dl>
-          </details>
-          <div key={safeEndpoint} className="examples">
-            <h3>请求方式</h3>
-            <p>
-              {videoOnly
-                ? '使用 302 跳转到视频，或通过 JSON 获取播放地址。'
-                : '使用 mode=image 直接返回图片，也可以通过 302 跳转或 JSON 获取资源地址。'}
+          </div>
+        </div>
+        {error ? (
+          <p role="alert">
+            服务列表加载失败，当前仅展示示例。<button onClick={reload}>重新加载</button>
+          </p>
+        ) : (
+          !loading &&
+          !service && (
+            <p role="status">
+              {requested
+                ? '该地址未列入公开服务，请确认服务已启用并具备访问权限。'
+                : '暂无公开服务，下方为调用示例。'}
             </p>
-            <Code
-              text={
-                videoOnly
-                  ? `GET ${safeEndpoint}?mode=redirect\nGET ${safeEndpoint}?mode=json`
-                  : `# 使用服务的默认响应\nGET ${safeEndpoint}\n\n# 直接返回图片\nGET ${safeEndpoint}?mode=image\n\n# 302 跳转\nGET ${safeEndpoint}?mode=redirect\n\n# 返回 JSON\nGET ${safeEndpoint}?mode=json`
-              }
-            />
-            {!videoOnly && (
-              <>
-                <h3>用作网页图片</h3>
-                <Code text={`<img src="${absolute(safeEndpoint)}?mode=image" alt="随机图片" />`} />
-              </>
-            )}
-            {mediaType !== 'image' && (
-              <>
-                <h3>播放随机视频</h3>
-                <p>仅视频或混合服务可返回 MP4。先抽取一次，再用返回的固定地址播放或拖动进度。</p>
-                <Code
-                  text={`const response = await fetch('${safeEndpoint}?mode=json&mediaType=video');\nif (!response.ok) throw new Error('视频暂不可用');\nconst video = await response.json();\ndocument.querySelector('video').src = video.url;`}
-                />
-              </>
-            )}
-            <h3>JavaScript</h3>
-            <Code
-              text={`const response = await fetch('${safeEndpoint}?mode=json');\nif (!response.ok) throw new Error('图片暂不可用');\nconst image = await response.json();\nconsole.log(image.url, image.width, image.height);`}
-            />
-            <h3>Python</h3>
-            <Code
-              text={`import requests\nresponse = requests.get('${absolute(safeEndpoint)}', params={'mode': 'json'})\nresponse.raise_for_status()\nprint(response.json()['url'])`}
+          )
+        )}
+        <div className="docs-request">
+          <div>
+            <strong>GET</strong>
+            <code>{url}</code>
+            <CopyButton
+              key={url}
+              className="icon"
+              label="复制请求地址"
+              value={url}
+              success="已复制请求地址"
             />
           </div>
-        </section>
+          {service && (
+            <Button asChild>
+              <a href={url} target="_blank" rel="noreferrer">
+                打开接口 <ArrowUpRight size={16} />
+              </a>
+            </Button>
+          )}
+        </div>
+        <p aria-live="polite">
+          <Info size={15} />
+          {responseModes[mode].hint}
+        </p>
+        <Code examples={requestExamples(url, mode)} />
+      </div>
+      <details className="api-meta">
+        <summary>接口地址与认证</summary>
+        <dl className="docs-meta">
+          <div>
+            <dt>基础地址</dt>
+            <dd>
+              <code>{absolute('/api/v1')}</code>
+            </dd>
+          </div>
+          <div>
+            <dt>认证请求头</dt>
+            <dd>
+              <code>Authorization: Bearer &lt;API_KEY&gt;</code>
+            </dd>
+          </div>
+          <div>
+            <dt>媒体筛选</dt>
+            <dd>
+              混合服务使用 JSON 或 302 跳转时，可加 <code>mediaType=image</code> 或{' '}
+              <code>mediaType=video</code> 指定类型。
+            </dd>
+          </div>
+        </dl>
+      </details>
+    </section>
+  );
+}
+
+export function Docs() {
+  return (
+    <main className="wrap inner docs-page">
+      <DocsNav />
+      <div className="docs-body">
+        <RandomDocs />
         <section id="authorized-upload">
           <h2>授权上传</h2>
           <p>
-            每次请求一个文件。支持静态 JPG、PNG、WebP，以及静态和动态 GIF，默认上限 100
-            MiB（后台可调低）。GIF 原样保存，最多 500 帧，所有帧合计最多 4000
-            万像素。启用适用的图片处理或 AI 分类时，返回 202 及状态查询地址。
+            使用具有目标文件夹 <code>upload</code> 权限的 API
+            Key。每次提交一个文件，替换示例中的文件夹 ID、密钥和文件名。
           </p>
           <Code
-            text={`curl -X POST '${absolute('/api/v1/upload')}?folderId=YOUR_FOLDER_ID&visibility=private' \\\n  -H 'Authorization: Bearer YOUR_API_KEY' \\\n  -F 'file=@photo.jpg'\n\nPOST /api/v1/folders/{folderId}/upload\nGET /api/v1/folders/{folderId}/images?page=1&limit=40`}
+            examples={{
+              图片上传: `curl -X POST '${absolute('/api/v1/upload')}?folderId=YOUR_FOLDER_ID&visibility=private' \\\n  -H 'Authorization: Bearer YOUR_API_KEY' \\\n  -F 'file=@photo.jpg'`,
+              视频上传: `curl -X POST '${absolute('/api/v1/upload')}?folderId=YOUR_FOLDER_ID&visibility=private&mediaType=video' \\\n  -H 'Authorization: Bearer YOUR_API_KEY' \\\n  -F 'file=@video.mp4'`,
+              文件夹接口:
+                'POST /api/v1/folders/{folderId}/upload\nGET /api/v1/folders/{folderId}/images?page=1&limit=40',
+            }}
           />
+          <dl className="docs-meta">
+            <div>
+              <dt>图片</dt>
+              <dd>
+                支持 JPG、PNG、WebP 和 GIF，默认上限 100 MiB。GIF 原样保存，最多 500 帧，合计不超过
+                4000 万像素。
+              </dd>
+            </div>
+            <div>
+              <dt>视频</dt>
+              <dd>
+                使用 <code>mediaType=video</code> 上传 H.264 编码的 MP4，可带 AAC 音轨，默认上限 500
+                MiB。
+              </dd>
+            </div>
+            <div>
+              <dt>上传结果</dt>
+              <dd>
+                201 表示上传完成。若图片需处理或 AI 分类，返回 202，使用 <code>statusUrl</code>{' '}
+                查询进度，直到状态为 <code>ready</code>。
+              </dd>
+            </div>
+          </dl>
         </section>
         <section id="private-resources">
           <h2>私有资源与签名链接</h2>
           <p>
-            使用 Authorization 请求头传递 API Key。私有图片读取需要 read、private:read
-            及对应文件夹范围。私有随机服务还需要 random
-            及服务范围。图片标签不便传递请求头时，使用授权 JSON 返回的短期签名地址；默认五分钟有效。
+            在服务端通过请求头传递密钥。读取私有资源需要 <code>read</code>、
+            <code>private:read</code> 和对应文件夹的授权。调用私有随机服务还需 <code>random</code>{' '}
+            和服务范围授权。
           </p>
           <Code
-            text={`curl '${absolute(safeEndpoint)}?mode=json' \\\n  -H 'Authorization: Bearer YOUR_API_KEY'`}
+            examples={{
+              cURL: `curl '${absolute('/api/v1/random/YOUR_SERVICE_ID')}?mode=json' \\\n  -H 'Authorization: Bearer YOUR_API_KEY'`,
+            }}
           />
           <p>
-            撤销密钥、修改权限或停用服务后，相关私有签名链接会失效。签名链接属于临时访问凭证，请勿公开分享。
+            网页中只使用授权请求返回的短期签名地址，请勿公开分享。站内签名默认有效 5
+            分钟，撤销密钥、变更权限或停用服务后会失效。已签发的 S3 地址可能继续有效至到期。
           </p>
         </section>
         <section id="errors-and-limits">
           <h2>错误与限流</h2>
-          <div className="docs-table" role="region" aria-label="错误状态码" tabIndex={0}>
-            <table>
+          <p>
+            根据 HTTP 状态码判断原因。排查具体请求时，可用 <code>requestId</code> 定位问题。
+          </p>
+          <div className="docs-table">
+            <table aria-label="错误状态码">
               <thead>
                 <tr>
                   <th scope="col">状态码</th>
                   <th scope="col">含义</th>
+                  <th scope="col">处理建议</th>
                 </tr>
               </thead>
               <tbody>
                 {[
-                  [400, '参数无效'],
-                  [401, '未授权'],
-                  [403, '权限不足'],
-                  [404, '不存在或无候选图片'],
-                  [413, '文件过大'],
-                  [415, '格式不支持'],
-                  [429, '请求过频'],
-                  [503, '存储暂不可用'],
-                ].map(([status, meaning]) => (
+                  [400, '参数无效', '核对响应方式与媒体类型是否匹配。'],
+                  [401, '未授权', '检查请求头中的密钥是否有效。'],
+                  [403, '权限不足', '检查密钥权限和授权范围。'],
+                  [404, '资源不可用', '确认服务已启用，且有符合条件的资源。'],
+                  [413, '文件过大', '查看站点上传限制，减小文件后重试。'],
+                  [415, '格式不支持', '检查文件格式及视频编码。'],
+                  [429, '请求过频', '降低频率，检查密钥和服务各自的每分钟限额。'],
+                  [503, '服务暂不可用', '稍后重试，或联系管理员检查存储和视频工具。'],
+                ].map(([status, meaning, advice]) => (
                   <tr key={status}>
-                    <td>{status}</td>
+                    <td>
+                      <code>{status}</code>
+                    </td>
                     <td>{meaning}</td>
+                    <td>{advice}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           <Code
-            text={
-              '{"error":{"code":"NO_CANDIDATES","message":"没有符合条件的可用图片","requestId":"req-1"}}'
-            }
+            examples={{
+              JSON: JSON.stringify(
+                {
+                  error: {
+                    code: 'NO_CANDIDATES',
+                    message: '没有符合条件的可用媒体',
+                    requestId: 'req-1',
+                  },
+                },
+                null,
+                2,
+              ),
+            }}
           />
           <Button asChild variant="secondary">
             <a href="/api/v1/openapi.json" target="_blank" rel="noreferrer">
@@ -1040,27 +1157,37 @@ export function Docs() {
     </main>
   );
 }
-function Code({ text }: { text: string }) {
-  const language = text.startsWith('<')
-    ? 'HTML'
-    : text.startsWith('const')
-      ? 'JavaScript'
-      : text.startsWith('import')
-        ? 'Python'
-        : text.startsWith('curl')
-          ? 'cURL'
-          : text.startsWith('{')
-            ? 'JSON'
-            : 'HTTP';
+
+function Code({ examples }: { examples: Record<string, string> }) {
+  const languages = Object.keys(examples);
+  const [selected, setSelected] = useState('');
+  const language = examples[selected] ? selected : languages[0];
+  const text = examples[language];
   const isUrl = (token: string) => /^(?:https?:\/\/|\/api\/v1\/)/.test(token);
   const tokens = text.split(
     /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|https?:\/\/[^\s"'<>\\]+|\/api\/v1\/[^\s"'<>\\]+|\b(?:GET|POST|PUT|DELETE)\b)/g,
   );
   return (
     <div className="code-block">
-      <div>
-        {language}
-        <CopyButton className="icon" label="复制代码" value={text} success="已复制" />
+      <div className="code-tools">
+        {languages.length > 1 ? (
+          <div role="group" aria-label="切换调用示例">
+            {languages.map((name) => (
+              <button key={name} aria-pressed={language === name} onClick={() => setSelected(name)}>
+                {name}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span>{language}</span>
+        )}
+        <CopyButton
+          key={text}
+          className="icon"
+          label="复制代码"
+          value={text}
+          success="已复制代码"
+        />
       </div>
       <pre tabIndex={0} aria-label="示例代码">
         <code key={text}>
