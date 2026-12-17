@@ -1803,11 +1803,24 @@ html[data-theme='dark'] .service-stats .service-failures strong {
   border-radius: 50%;
 }
 .auth-landscape {
+  position: relative;
   grid-column: 2;
   grid-row: 1 / 3;
   margin: 20px 20px 20px 0;
   border-radius: 24px;
-  background: var(--blue-soft) url('/coast.webp') 70% center / cover;
+  background: var(--blue-soft);
+  overflow: hidden;
+}
+.site-illustration {
+  display: block;
+  width: 100%;
+  object-fit: cover;
+}
+.auth-landscape .site-illustration {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  object-position: 70% center;
 }
 :root[data-theme='dark'] .auth-landscape {
   filter: brightness(0.68);
@@ -4183,6 +4196,7 @@ html[data-theme='dark'] .image-editor .status-pill.completed i {
 }
 .model-settings,
 .site-brand,
+.illustration-options,
 .security-content {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4246,6 +4260,59 @@ html[data-theme='dark'] .image-editor .status-pill.completed i {
 }
 .site-brand {
   gap: 0 26px;
+}
+.illustration-options {
+  margin-top: 12px;
+  column-gap: 26px;
+}
+.illustration-option {
+  min-width: 0;
+}
+.illustration-heading,
+.illustration-heading button,
+.illustration-source {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.illustration-heading {
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 550;
+}
+.illustration-heading button {
+  gap: 5px;
+  min-height: 34px;
+  padding: 0;
+  font-size: 12px;
+}
+.illustration-heading button:disabled {
+  color: var(--muted);
+  opacity: 0.8;
+}
+.illustration-option .site-illustration {
+  height: clamp(108px, 12vw, 160px);
+  border-radius: 12px;
+  object-position: 70% center;
+  background: var(--bg);
+}
+.illustration-option small {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+}
+.illustration-source {
+  margin-top: 10px;
+}
+.illustration-source button {
+  min-height: 42px;
+  padding-inline: 12px;
+}
+@container (max-width: 370px) {
+  .illustration-source {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 .site-preview {
   display: flex;
@@ -4421,6 +4488,7 @@ html[data-theme='dark'] .image-editor .status-pill.completed i {
 @container (max-width:760px) {
   .model-settings,
   .site-brand,
+  .illustration-options,
   .security-content {
     grid-template-columns: minmax(0, 1fr);
   }

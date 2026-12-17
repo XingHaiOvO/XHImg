@@ -317,13 +317,25 @@
 }
 .welcome {
   padding: 32px 34px;
-  background:
-    linear-gradient(90deg, #eef7ff 0%, #eef7fff5 21%, #eef7ff70 43%, transparent 64%),
-    url('/coast.webp') center 55% / cover;
+  position: relative;
+  isolation: isolate;
 }
-[data-theme='dark'] .welcome {
-  background-image:
-    linear-gradient(90deg, #172944, #172944e6 25%, #18294738 72%), url('/coast.webp');
+.welcome .site-illustration {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  object-position: center 55%;
+  z-index: -2;
+}
+.welcome::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, #eef7ff, #eef7fff5 21%, #eef7ff70 43%, transparent 64%);
+}
+[data-theme='dark'] .welcome::before {
+  background: linear-gradient(90deg, #172944, #172944e6 25%, #18294738 72%);
 }
 .welcome > div:first-child {
   color: var(--muted);
@@ -2102,8 +2114,12 @@ html[data-theme='dark'] .organization-page {
   }
   .welcome {
     padding: 22px 16px;
-    background-position: 60% center;
-    background-image: linear-gradient(90deg, #edf7ff, #edf7ffbf 50%, #edf7ff12), url('/coast.webp');
+  }
+  .welcome .site-illustration {
+    object-position: 60% center;
+  }
+  .welcome::before {
+    background: linear-gradient(90deg, #edf7ff, #edf7ffbf 50%, #edf7ff12);
   }
   .overview-hero .metrics {
     padding: 16px 0;

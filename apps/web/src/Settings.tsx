@@ -1,4 +1,5 @@
 import { useActiveMarker } from './motion';
+import { SiteIllustration } from './site-settings';
 import { useUrlTab } from './navigation';
 import { useState, useEffect, useId, useRef, lazy, Suspense } from 'react';
 import {
@@ -26,6 +27,7 @@ import {
   Palette,
   ShieldAlert,
   Images,
+  RotateCcw,
 } from 'lucide-react';
 import { api, json, useData, useAction, useNotice, bytes, copy } from './api';
 import {
@@ -945,10 +947,16 @@ function KeyEditor({ close, folders, services, storages, done }: any) {
     </Modal>
   );
 }
+const illustrations = [
+  { field: 'loginBackgroundUrl', label: '登录页插画' },
+  { field: 'overviewBackgroundUrl', label: '后台首页插画' },
+] as const;
+type BackgroundField = 'homeBackgroundUrl' | (typeof illustrations)[number]['field'];
+
 function SiteSettings() {
   const settings = useData('admin/settings'),
     [draft, setDraft] = useState<any>({}),
-    [galleryOpen, setGalleryOpen] = useState(false),
+    [galleryField, setGalleryField] = useState<BackgroundField>(),
     [logoGalleryOpen, setLogoGalleryOpen] = useState(false),
     [previewError, setPreviewError] = useState(false),
     [logoError, setLogoError] = useState(false),
@@ -960,6 +968,7 @@ function SiteSettings() {
   }, [settings.data]);
   useEffect(() => setPreviewError(false), [draft.homeBackgroundUrl]);
   useEffect(() => setLogoError(false), [draft.logoUrl]);
+  const galleryLabel = illustrations.find(({ field }) => field === galleryField)?.label;
   if (settings.loading) return <Busy />;
   if (settings.error) return <QueryFeedback query={settings} />;
   return (
@@ -967,7 +976,7 @@ function SiteSettings() {
       <div className="section-heading">
         <div>
           <h2>站点设置</h2>
-          <p className="muted">管理站点品牌、首页背景与跨域访问策略。</p>
+          <p className="muted">管理站点品牌、页面插画与跨域访问策略。</p>
         </div>
       </div>
       <QueryFeedback query={settings} />
@@ -984,6 +993,8 @@ function SiteSettings() {
                 description: draft.description,
                 logoUrl: (draft.logoUrl ?? '').trim(),
                 homeBackgroundUrl: (draft.homeBackgroundUrl ?? '').trim(),
+                loginBackgroundUrl: (draft.loginBackgroundUrl ?? '').trim(),
+                overviewBackgroundUrl: (draft.overviewBackgroundUrl ?? '').trim(),
                 originWhitelistEnabled: !!draft.originWhitelistEnabled,
                 allowedOrigins: draft.origins
                   .split('\n')
@@ -1087,12 +1098,68 @@ function SiteSettings() {
                 onChange={(e) => setDraft({ ...draft, homeBackgroundUrl: e.target.value })}
               />
             </Field>
-            <Button type="button" variant="secondary" onClick={() => setGalleryOpen(true)}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setGalleryField('homeBackgroundUrl')}
+            >
               <Images size={15} />
               从图库选择
             </Button>
           </div>
         </div>
+        <section className="settings-group">
+          <h3>
+            <ImageIcon size={17} />
+            页面插画
+          </h3>
+          <p className="muted">从公开图库选图或填入 HTTP(S) 图片链接。登录页插画对所有访客可见。</p>
+          <div className="illustration-options">
+            {illustrations.map(({ field, label }) => {
+              const url = draft[field]?.trim() ?? '';
+              return (
+                <div className="illustration-option" role="group" aria-label={label} key={field}>
+                  <div className="illustration-heading">
+                    <label htmlFor={field}>{label}</label>
+                    <button
+                      className="settings-text-button"
+                      type="button"
+                      disabled={!url}
+                      onClick={() => setDraft({ ...draft, [field]: '' })}
+                    >
+                      <RotateCcw size={13} />
+                      恢复默认
+                    </button>
+                  </div>
+                  <SiteIllustration
+                    key={url}
+                    url={/^https?:\/\//i.test(url) ? url : ''}
+                    preview={label}
+                  />
+                  <div className="illustration-source">
+                    <input
+                      id={field}
+                      type="url"
+                      maxLength={2048}
+                      pattern="[Hh][Tt][Tt][Pp][Ss]?://.+"
+                      placeholder="留空使用内置海边插画"
+                      value={draft[field] ?? ''}
+                      onChange={(e) => setDraft({ ...draft, [field]: e.target.value })}
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => setGalleryField(field)}
+                    >
+                      <Images size={15} />
+                      从图库选择
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
         <section className="settings-group">
           <div className="settings-group-heading">
             <h3>
@@ -1142,18 +1209,20 @@ function SiteSettings() {
         </div>
       </form>
       <Modal
-        open={galleryOpen}
-        onOpenChange={setGalleryOpen}
+        open={!!galleryField}
+        onOpenChange={(open) => {
+          if (!open) setGalleryField(undefined);
+        }}
         icon={<Images />}
-        title="从图库选择"
-        description="从公开图库选择首页背景。可按名称、标签或文件夹查找。"
+        title={galleryLabel ? '选择' + galleryLabel : '从图库选择'}
+        description={`从公开图库选择${galleryLabel ?? '首页背景'}。可按名称、标签或文件夹查找。`}
       >
-        {galleryOpen && (
+        {galleryField && (
           <SiteImagePicker
-            current={draft.homeBackgroundUrl}
+            current={draft[galleryField]}
             onSelect={(url) => {
-              setDraft({ ...draft, homeBackgroundUrl: url });
-              setGalleryOpen(false);
+              setDraft({ ...draft, [galleryField]: url });
+              setGalleryField(undefined);
             }}
           />
         )}

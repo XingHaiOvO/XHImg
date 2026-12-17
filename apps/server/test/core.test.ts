@@ -620,6 +620,47 @@ test('homepage background settings persist, validate URLs and allow only the sel
   }
 });
 
+test('login and overview illustrations are saved independently and scoped to their readers', async () => {
+  const f = await fixture();
+  try {
+    const path = '/api/v1/admin/settings';
+    const initial = (await f.request('GET', path)).json();
+    const { title, description, allowedOrigins } = initial;
+    const legacy = { title, description, allowedOrigins };
+    const loginBackgroundUrl = 'https://login.example.com/portrait.jpg';
+    const overviewBackgroundUrl = 'https://overview.example.com/banner.jpg';
+    for (const field of ['loginBackgroundUrl', 'overviewBackgroundUrl']) {
+      assert.equal(initial[field], '');
+      assert.equal(
+        (await f.request('PUT', path, { ...legacy, [field]: 'file:///image.jpg' })).statusCode,
+        400,
+      );
+    }
+    assert.equal(
+      (await f.request('PUT', path, { ...legacy, loginBackgroundUrl, overviewBackgroundUrl }))
+        .statusCode,
+      200,
+    );
+    const saved = await f.request('PUT', path, legacy);
+    assert.equal(saved.json().loginBackgroundUrl, loginBackgroundUrl);
+    assert.equal(saved.json().overviewBackgroundUrl, overviewBackgroundUrl);
+    const publicSettings = await f.request('GET', '/api/v1/public/settings', undefined, {});
+    assert.equal(publicSettings.json().loginBackgroundUrl, loginBackgroundUrl);
+    assert.equal(publicSettings.json().overviewBackgroundUrl, undefined);
+    const overview = await f.request('GET', '/api/v1/admin/overview');
+    assert.equal(overview.json().overviewBackgroundUrl, overviewBackgroundUrl);
+    const csp = String(overview.headers['content-security-policy']);
+    assert.match(csp, /img-src[^;]*https:\/\/login\.example\.com/);
+    assert.match(csp, /img-src[^;]*https:\/\/overview\.example\.com/);
+    const reset = await f.request('PUT', path, { ...legacy, loginBackgroundUrl: '' });
+    assert.equal(reset.json().loginBackgroundUrl, '');
+    assert.equal(reset.json().overviewBackgroundUrl, overviewBackgroundUrl);
+    assert.equal(reset.json().homeBackgroundUrl, '');
+  } finally {
+    await f.close();
+  }
+});
+
 test('first install is one-use; admin-only API, CSRF, origin, sessions and key hashes', async () => {
   const f = await fixture();
   try {

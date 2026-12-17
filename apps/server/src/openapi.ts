@@ -225,7 +225,17 @@ const bodies: Record<string, any> = {
       homeBackgroundUrl: {
         type: 'string',
         maxLength: 2048,
-        description: '首页背景图片的HTTP(S)地址；空字符串使用默认底色，省略时保留当前值。',
+        description: '首页背景图片的 HTTP(S) 地址。空字符串恢复内置插画，省略时保留当前值。',
+      },
+      loginBackgroundUrl: {
+        type: 'string',
+        maxLength: 2048,
+        description: '登录页插画的公开 HTTP(S) 地址。空字符串恢复内置插画，省略时保留当前值。',
+      },
+      overviewBackgroundUrl: {
+        type: 'string',
+        maxLength: 2048,
+        description: '后台首页插画的 HTTP(S) 地址。空字符串恢复内置插画，省略时保留当前值。',
       },
       originWhitelistEnabled: {
         type: 'boolean',

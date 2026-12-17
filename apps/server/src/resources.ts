@@ -8,6 +8,10 @@ import { mediaTypeSchema, policyPatch } from './policies.js';
 import { migrationStorageUsed, assertNotMigrating } from './migrations.js';
 import { sendVideo } from './uploads.js';
 
+const siteImageUrl = z
+  .union([z.literal(''), z.url({ protocol: /^https?$/ })])
+  .pipe(z.string().max(2048))
+  .optional();
 const folderBody = z.object({
   name,
   parentId: z.string().nullable().default(null),
@@ -594,14 +598,10 @@ export function registerResources(app: FastifyInstance, ctx: Context) {
       .object({
         title: name,
         description: z.string().max(500),
-        logoUrl: z
-          .union([z.literal(''), z.url({ protocol: /^https?$/ })])
-          .pipe(z.string().max(2048))
-          .optional(),
-        homeBackgroundUrl: z
-          .union([z.literal(''), z.url({ protocol: /^https?$/ })])
-          .pipe(z.string().max(2048))
-          .optional(),
+        logoUrl: siteImageUrl,
+        homeBackgroundUrl: siteImageUrl,
+        loginBackgroundUrl: siteImageUrl,
+        overviewBackgroundUrl: siteImageUrl,
         originWhitelistEnabled: z.boolean().optional(),
         allowedOrigins: z
           .array(
@@ -617,21 +617,17 @@ export function registerResources(app: FastifyInstance, ctx: Context) {
           .max(20),
       })
       .parse(req.body);
-    const settings = {
-      ...body,
-      logoUrl: body.logoUrl ?? ctx.siteSettings().logoUrl,
-      homeBackgroundUrl: body.homeBackgroundUrl ?? ctx.siteSettings().homeBackgroundUrl,
-      originWhitelistEnabled:
-        body.originWhitelistEnabled ?? ctx.siteSettings().originWhitelistEnabled,
-    };
+    const settings = { ...ctx.siteSettings(), ...body };
     ctx.db.set('site', settings);
     return settings;
   });
   app.get('/api/v1/public/settings', async () => {
-    const { title, description, logoUrl, homeBackgroundUrl } = ctx.siteSettings();
-    return { title, description, logoUrl, homeBackgroundUrl };
+    const { title, description, logoUrl, homeBackgroundUrl, loginBackgroundUrl } =
+      ctx.siteSettings();
+    return { title, description, logoUrl, homeBackgroundUrl, loginBackgroundUrl };
   });
   app.get('/api/v1/admin/overview', async (req) => ({
+    overviewBackgroundUrl: ctx.siteSettings().overviewBackgroundUrl,
     images: ctx.db.one(
       "SELECT COUNT(*) total,COALESCE(SUM(size+CASE WHEN source_key IS NOT NULL AND source_key<>object_key THEN source_size ELSE 0 END),0) bytes,SUM(effective_visibility='public' AND publication_hold=0) publicCount,SUM(effective_visibility='private') privateCount FROM images WHERE deleted_at IS NULL",
     ),

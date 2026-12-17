@@ -47,6 +47,7 @@ import {
 import { Thumbnail } from './Public';
 import { FolderOptions, FolderTree, folderColor, folderRows, useWorkspace } from './AdminFolders';
 import { useActiveMarker } from './motion';
+import { SiteIllustration } from './site-settings';
 import { GalleryViewer, type ViewerSelection } from './GalleryViewer';
 import type { ImageInfo } from '../../../packages/shared/src/index';
 
@@ -125,6 +126,7 @@ export function Overview() {
               新建文件夹
             </Button>
           </div>
+          <SiteIllustration key={data.overviewBackgroundUrl} url={data.overviewBackgroundUrl} />
         </div>
         <div className="metrics overview-metrics">
           <section className="metrics-item">

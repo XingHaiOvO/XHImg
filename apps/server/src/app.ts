@@ -133,7 +133,12 @@ export async function createApp(config: Config) {
   app.addHook('onRequest', async (req, reply) => {
     const origins = [...(await ctx.storage.imageOrigins())];
     const site = ctx.siteSettings();
-    for (const imageUrl of [site.homeBackgroundUrl, site.logoUrl]) {
+    for (const imageUrl of [
+      site.homeBackgroundUrl,
+      site.logoUrl,
+      site.loginBackgroundUrl,
+      site.overviewBackgroundUrl,
+    ]) {
       if (imageUrl) origins.push(new URL(imageUrl).origin);
     }
     const imageOrigins = origins.join(' ');

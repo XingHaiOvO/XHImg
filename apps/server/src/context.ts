@@ -14,6 +14,8 @@ const siteDefaults = {
   description: '一次整理，随处调用。',
   logoUrl: '',
   homeBackgroundUrl: '',
+  loginBackgroundUrl: '',
+  overviewBackgroundUrl: '',
   allowedOrigins: [] as string[],
   originWhitelistEnabled: false,
 };

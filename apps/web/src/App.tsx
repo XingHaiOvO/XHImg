@@ -47,7 +47,7 @@ import { FolderTree, folderRows, type FolderList } from './AdminFolders';
 import { Services } from './Services';
 import { SettingsPage } from './Settings';
 import { Organization } from './Organization';
-import { useSiteSettings } from './site-settings';
+import { SiteIllustration, useSiteSettings } from './site-settings';
 import { animateEntrance, useRouteEntrance } from './motion';
 export function Brand() {
   const site = useSiteSettings();
@@ -658,6 +658,7 @@ function SetupPasswordHint({ length }: { length: number }) {
 }
 
 function AuthPage({ setup = false }: { setup?: boolean }) {
+  const illustration = useSiteSettings()?.loginBackgroundUrl;
   const state = useData('setup'),
     navigate = useNavigate(),
     action = useAction({ inlineError: true }),
@@ -673,7 +674,11 @@ function AuthPage({ setup = false }: { setup?: boolean }) {
         <Brand />
         <Theme />
       </header>
-      {!setup && <div className="auth-landscape" aria-hidden="true" />}
+      {!setup && (
+        <div className="auth-landscape" aria-hidden="true">
+          <SiteIllustration key={illustration} url={illustration} />
+        </div>
+      )}
       <section className="auth-panel">
         <h1>{setup ? '首次安装' : '欢迎回来'}</h1>
         <p>{setup ? '创建唯一的管理员账号，完成后即可登录。' : '使用管理员账号登录图片工作台'}</p>

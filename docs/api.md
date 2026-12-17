@@ -92,7 +92,7 @@ curl -i -X PATCH 'http://localhost:9521/api/v1/resumable/upl_ID' \
 - `GET /folders/{id}/images`：有效公开文件夹可匿名访问，私有文件夹须授权。内部图片仍逐项过滤。支持分页、search、tag、sort（newest/oldest/name）。
 - `GET /public/images` 返回公开图片和视频，支持相同筛选和可选 `folderId`，省略存储位置。
 - `GET /admin/images` 使用管理员会话，支持相同筛选和可选 `folderId`。这三个列表均可使用 `mediaType=image|video`，省略时返回两类资源。文件夹、搜索和媒体类型筛选可以叠加，分页总数按筛选结果计算。
-- `GET /public/folders`、`GET /public/services` 分别返回公开文件夹和服务。 `GET /public/settings` 返回 `title`、`description`、`logoUrl` 和 `homeBackgroundUrl`。
+- `GET /public/folders`、`GET /public/services` 分别返回公开文件夹和服务。`GET /public/settings` 返回 `title`、`description`、`logoUrl`、`homeBackgroundUrl` 和 `loginBackgroundUrl`。
 
 图片传输使用站点根路径 `GET /i/{id}`、`GET /t/{id}`，不加 `/api/v1` 前缀。访问时验证会话、Key 或 `sig` 查询参数；源文件仅允许管理员从专用下载接口获取。缓存与跳转规则见下节。
 
@@ -171,7 +171,7 @@ console.log(image.logicalUrl); // 站内地址，私有资源可能带短期 sig
 | `/admin/random-services/{id}`       | PUT 完整更新、DELETE 删除非全站服务                                                           |
 | `/admin/settings`                   | GET/PUT 站点名称、描述、Logo、背景与跨域策略                                                  |
 | `/admin/password`                   | PUT `{currentPassword,password}` 并注销全部会话                                               |
-| `/admin/overview`                   | GET 基本统计、近期图片与后台任务                                                              |
+| `/admin/overview`                   | GET 基本统计、近期图片、后台任务与后台首页插画地址 `overviewBackgroundUrl`                    |
 | `/admin/jobs/{id}/retry`            | POST 重试失败任务                                                                             |
 
 ### 站点设置
@@ -182,9 +182,11 @@ console.log(image.logicalUrl); // 站内地址，私有资源可能带短期 sig
 | ------------------------ | ------------------------------------------------------------------ |
 | `logoUrl`                | HTTP(S) 图片地址，最多 2048 字符；空字符串恢复默认图标             |
 | `homeBackgroundUrl`      | HTTP(S) 图片地址，最多 2048 字符；留空或加载失败时使用内置海边插画 |
+| `loginBackgroundUrl`     | 登录页插画的公开 HTTP(S) 地址，最多 2048 字符                      |
+| `overviewBackgroundUrl`  | 后台首页插画的 HTTP(S) 地址，最多 2048 字符，管理接口返回          |
 | `originWhitelistEnabled` | 默认 `false`，是否启用跨域来源白名单                               |
 
-可选字段省略时保留当前值。`allowedOrigins` 最多 20 项，每项为规范 HTTP(S) 来源，不含路径或尾斜杠。公共设置仅返回 `title`、`description`、`logoUrl` 和 `homeBackgroundUrl`。
+可选字段省略时保留当前值。登录页和后台首页的插画可独立设置，传空字符串可恢复内置海边插画。图片加载失败时页面也会显示内置插画。新增外部图片来源后需刷新页面以应用新的内容安全策略。`allowedOrigins` 最多 20 项，每项为规范 HTTP(S) 来源，不含路径或尾斜杠。
 
 ### 资源配置
 

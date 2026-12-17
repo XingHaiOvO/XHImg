@@ -54,6 +54,52 @@ const backgroundPicker = (page: Page) =>
 const logoPicker = (page: Page) =>
   page.locator('.settings-logo').getByRole('button', { name: '从图库选择' });
 
+test('login and overview illustrations can be selected, linked and reset independently', async ({
+  page,
+}) => {
+  const writes = await mockSettings(page);
+  await page.route('**/api/v1/public/folders', (route) => route.fulfill({ json: { items: [] } }));
+  await page.route('**/api/v1/public/images?*', (route) =>
+    route.fulfill({ json: { items: images.slice(0, 2), total: 2 } }),
+  );
+  await page.route('**/i/picker-*', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    }),
+  );
+  await page.goto('/admin/settings?tab=site');
+  const login = page.getByRole('group', { name: '登录页插画' });
+  const overview = page.getByRole('group', { name: '后台首页插画' });
+  const save = page.getByRole('button', { name: '保存站点设置' });
+  const first = new URL('/i/picker-1', page.url()).href;
+  const second = new URL('/i/picker-2', page.url()).href;
+  await login.getByRole('button', { name: '从图库选择' }).click();
+  await page.getByRole('button', { name: '选择图片：图库图片 1.png' }).click();
+  await expect(login.getByRole('textbox')).toHaveValue(first);
+  await expect(overview.getByRole('textbox')).toHaveValue('');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await overview.getByRole('textbox').fill(second);
+  await expect(overview.getByRole('img')).toHaveAttribute('src', second);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(writes).toHaveLength(0);
+  await save.click();
+  await expect
+    .poll(() => writes[0])
+    .toMatchObject({
+      loginBackgroundUrl: first,
+      overviewBackgroundUrl: second,
+      homeBackgroundUrl: '',
+    });
+  await login.getByRole('button', { name: '恢复默认' }).click();
+  await expect(login.getByRole('img')).toHaveAttribute('src', '/coast.webp');
+  await expect(overview.getByRole('textbox')).toHaveValue(second);
+  await save.click();
+  await expect
+    .poll(() => writes[1])
+    .toMatchObject({ loginBackgroundUrl: '', overviewBackgroundUrl: second });
+});
+
 test('site background and logo can use images beyond the first 40', async ({ page }) => {
   const writes = await mockSettings(page);
   await page.route('**/api/v1/public/folders', (route) => route.fulfill({ json: { items: [] } }));

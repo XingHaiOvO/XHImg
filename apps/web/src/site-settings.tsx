@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useData } from './api';
 
 type SiteSettings = {
@@ -6,6 +6,7 @@ type SiteSettings = {
   description: string;
   logoUrl: string;
   homeBackgroundUrl: string;
+  loginBackgroundUrl: string;
 };
 
 const SiteSettingsContext = createContext<SiteSettings | undefined>(undefined);
@@ -22,4 +23,22 @@ export function SiteSettingsProvider({ children }: { children: ReactNode }) {
 
 export function useSiteSettings() {
   return useContext(SiteSettingsContext);
+}
+
+export function SiteIllustration({ url, preview }: { url?: string; preview?: string }) {
+  const [failed, setFailed] = useState(false);
+  const custom = url && !failed;
+  return (
+    <>
+      <img
+        className="site-illustration"
+        src={custom ? url : '/coast.webp'}
+        alt={preview ? preview + '预览' : ''}
+        onError={custom ? () => setFailed(true) : undefined}
+      />
+      {preview && failed && (
+        <small role="status">暂时无法预览，已显示默认图。新域名需保存后刷新页面。</small>
+      )}
+    </>
+  );
 }
