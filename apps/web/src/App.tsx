@@ -658,7 +658,7 @@ function SetupPasswordHint({ length }: { length: number }) {
 }
 
 function AuthPage({ setup = false }: { setup?: boolean }) {
-  const illustration = useSiteSettings()?.loginBackgroundUrl;
+  const site = useSiteSettings();
   const state = useData('setup'),
     navigate = useNavigate(),
     action = useAction({ inlineError: true }),
@@ -674,9 +674,9 @@ function AuthPage({ setup = false }: { setup?: boolean }) {
         <Brand />
         <Theme />
       </header>
-      {!setup && (
+      {!setup && site && site.loginBackgroundEnabled !== false && (
         <div className="auth-landscape" aria-hidden="true">
-          <SiteIllustration key={illustration} url={illustration} />
+          <SiteIllustration key={site.loginBackgroundUrl} url={site.loginBackgroundUrl} />
         </div>
       )}
       <section className="auth-panel">

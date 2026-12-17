@@ -71,6 +71,10 @@ test('login and overview illustrations can be selected, linked and reset indepen
   await page.goto('/admin/settings?tab=site');
   const login = page.getByRole('group', { name: '登录页插画' });
   const overview = page.getByRole('group', { name: '后台首页插画' });
+  const loginSwitch = login.getByRole('switch', { name: '显示登录页插画' });
+  const overviewSwitch = overview.getByRole('switch', { name: '显示后台首页插画' });
+  await expect(loginSwitch).toBeChecked();
+  await expect(overviewSwitch).toBeChecked();
   const save = page.getByRole('button', { name: '保存站点设置' });
   const first = new URL('/i/picker-1', page.url()).href;
   const second = new URL('/i/picker-2', page.url()).href;
@@ -81,6 +85,8 @@ test('login and overview illustrations can be selected, linked and reset indepen
   await page.setViewportSize({ width: 390, height: 844 });
   await overview.getByRole('textbox').fill(second);
   await expect(overview.getByRole('img')).toHaveAttribute('src', second);
+  await loginSwitch.uncheck();
+  await expect(overviewSwitch).toBeChecked();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(writes).toHaveLength(0);
   await save.click();
@@ -88,16 +94,26 @@ test('login and overview illustrations can be selected, linked and reset indepen
     .poll(() => writes[0])
     .toMatchObject({
       loginBackgroundUrl: first,
+      loginBackgroundEnabled: false,
       overviewBackgroundUrl: second,
+      overviewBackgroundEnabled: true,
       homeBackgroundUrl: '',
     });
+  await loginSwitch.check();
+  await expect(login.getByRole('textbox')).toHaveValue(first);
+  await overviewSwitch.uncheck();
   await login.getByRole('button', { name: '恢复默认' }).click();
   await expect(login.getByRole('img')).toHaveAttribute('src', '/coast.webp');
   await expect(overview.getByRole('textbox')).toHaveValue(second);
   await save.click();
   await expect
     .poll(() => writes[1])
-    .toMatchObject({ loginBackgroundUrl: '', overviewBackgroundUrl: second });
+    .toMatchObject({
+      loginBackgroundUrl: '',
+      loginBackgroundEnabled: true,
+      overviewBackgroundUrl: second,
+      overviewBackgroundEnabled: false,
+    });
 });
 
 test('site background and logo can use images beyond the first 40', async ({ page }) => {

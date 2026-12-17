@@ -600,7 +600,9 @@ export function registerResources(app: FastifyInstance, ctx: Context) {
         description: z.string().max(500),
         logoUrl: siteImageUrl,
         homeBackgroundUrl: siteImageUrl,
+        loginBackgroundEnabled: z.boolean().optional(),
         loginBackgroundUrl: siteImageUrl,
+        overviewBackgroundEnabled: z.boolean().optional(),
         overviewBackgroundUrl: siteImageUrl,
         originWhitelistEnabled: z.boolean().optional(),
         allowedOrigins: z
@@ -622,32 +624,49 @@ export function registerResources(app: FastifyInstance, ctx: Context) {
     return settings;
   });
   app.get('/api/v1/public/settings', async () => {
-    const { title, description, logoUrl, homeBackgroundUrl, loginBackgroundUrl } =
-      ctx.siteSettings();
-    return { title, description, logoUrl, homeBackgroundUrl, loginBackgroundUrl };
+    const {
+      title,
+      description,
+      logoUrl,
+      homeBackgroundUrl,
+      loginBackgroundEnabled,
+      loginBackgroundUrl,
+    } = ctx.siteSettings();
+    return {
+      title,
+      description,
+      logoUrl,
+      homeBackgroundUrl,
+      loginBackgroundEnabled,
+      loginBackgroundUrl: loginBackgroundEnabled ? loginBackgroundUrl : '',
+    };
   });
-  app.get('/api/v1/admin/overview', async (req) => ({
-    overviewBackgroundUrl: ctx.siteSettings().overviewBackgroundUrl,
-    images: ctx.db.one(
-      "SELECT COUNT(*) total,COALESCE(SUM(size+CASE WHEN source_key IS NOT NULL AND source_key<>object_key THEN source_size ELSE 0 END),0) bytes,SUM(effective_visibility='public' AND publication_hold=0) publicCount,SUM(effective_visibility='private') privateCount FROM images WHERE deleted_at IS NULL",
-    ),
-    folders: ctx.db.one('SELECT COUNT(*) n FROM folders')!.n,
-    services: ctx.db.one('SELECT COUNT(*) n,COALESCE(SUM(calls),0) calls FROM random_endpoints'),
-    jobs: ctx.db.all(
-      `SELECT j.id, j.image_id, j.kind, j.state, j.attempts, j.error,
+  app.get('/api/v1/admin/overview', async (req) => {
+    const { overviewBackgroundEnabled, overviewBackgroundUrl } = ctx.siteSettings();
+    return {
+      overviewBackgroundEnabled,
+      overviewBackgroundUrl,
+      images: ctx.db.one(
+        "SELECT COUNT(*) total,COALESCE(SUM(size+CASE WHEN source_key IS NOT NULL AND source_key<>object_key THEN source_size ELSE 0 END),0) bytes,SUM(effective_visibility='public' AND publication_hold=0) publicCount,SUM(effective_visibility='private') privateCount FROM images WHERE deleted_at IS NULL",
+      ),
+      folders: ctx.db.one('SELECT COUNT(*) n FROM folders')!.n,
+      services: ctx.db.one('SELECT COUNT(*) n,COALESCE(SUM(calls),0) calls FROM random_endpoints'),
+      jobs: ctx.db.all(
+        `SELECT j.id, j.image_id, j.kind, j.state, j.attempts, j.error,
               i.width, i.height, i.name AS image_name,
               (i.deleted_at IS NOT NULL) AS image_deleted
        FROM jobs j
        LEFT JOIN images i ON i.id = j.image_id
        ORDER BY j.created_at DESC
        LIMIT 20`,
-    ),
-    recent: await Promise.all(
-      ctx.db
-        .all('SELECT * FROM images WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT 8')
-        .map((x) => imageResponse(ctx, x, ctx.admin(req), { signLocalLinks: false })),
-    ),
-  }));
+      ),
+      recent: await Promise.all(
+        ctx.db
+          .all('SELECT * FROM images WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT 8')
+          .map((x) => imageResponse(ctx, x, ctx.admin(req), { signLocalLinks: false })),
+      ),
+    };
+  });
   app.post('/api/v1/admin/jobs/:id/retry', async (req) => {
     const job = ctx.db.one("SELECT * FROM jobs WHERE id=? AND state='failed'", params(req).id);
     if (!job) fail(404, 'NOT_FOUND', '失败任务不存在');

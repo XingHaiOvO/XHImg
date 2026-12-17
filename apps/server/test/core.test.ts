@@ -627,6 +627,8 @@ test('login and overview illustrations are saved independently and scoped to the
     const initial = (await f.request('GET', path)).json();
     const { title, description, allowedOrigins } = initial;
     const legacy = { title, description, allowedOrigins };
+    assert.equal(initial.loginBackgroundEnabled, true);
+    assert.equal(initial.overviewBackgroundEnabled, true);
     const loginBackgroundUrl = 'https://login.example.com/portrait.jpg';
     const overviewBackgroundUrl = 'https://overview.example.com/banner.jpg';
     for (const field of ['loginBackgroundUrl', 'overviewBackgroundUrl']) {
@@ -647,11 +649,30 @@ test('login and overview illustrations are saved independently and scoped to the
     const publicSettings = await f.request('GET', '/api/v1/public/settings', undefined, {});
     assert.equal(publicSettings.json().loginBackgroundUrl, loginBackgroundUrl);
     assert.equal(publicSettings.json().overviewBackgroundUrl, undefined);
+    assert.equal(publicSettings.json().overviewBackgroundEnabled, undefined);
     const overview = await f.request('GET', '/api/v1/admin/overview');
     assert.equal(overview.json().overviewBackgroundUrl, overviewBackgroundUrl);
     const csp = String(overview.headers['content-security-policy']);
     assert.match(csp, /img-src[^;]*https:\/\/login\.example\.com/);
     assert.match(csp, /img-src[^;]*https:\/\/overview\.example\.com/);
+    const hideLogin = await f.request('PUT', path, { ...legacy, loginBackgroundEnabled: false });
+    assert.equal(hideLogin.json().loginBackgroundUrl, loginBackgroundUrl);
+    assert.equal(hideLogin.json().overviewBackgroundEnabled, true);
+    const hidden = (await f.request('GET', '/api/v1/public/settings', undefined, {})).json();
+    assert.equal(hidden.loginBackgroundEnabled, false);
+    assert.equal(hidden.loginBackgroundUrl, '');
+    await f.request('PUT', path, { ...legacy, overviewBackgroundEnabled: false });
+    const bothHidden = (await f.request('GET', path)).json();
+    assert.equal(bothHidden.loginBackgroundEnabled, false);
+    assert.equal(bothHidden.overviewBackgroundUrl, overviewBackgroundUrl);
+    assert.equal(
+      (await f.request('GET', '/api/v1/admin/overview')).json().overviewBackgroundEnabled,
+      false,
+    );
+    await f.request('PUT', path, { ...legacy, loginBackgroundEnabled: true });
+    const visible = (await f.request('GET', '/api/v1/public/settings', undefined, {})).json();
+    assert.equal(visible.loginBackgroundUrl, loginBackgroundUrl);
+    assert.equal(visible.loginBackgroundEnabled, true);
     const reset = await f.request('PUT', path, { ...legacy, loginBackgroundUrl: '' });
     assert.equal(reset.json().loginBackgroundUrl, '');
     assert.equal(reset.json().overviewBackgroundUrl, overviewBackgroundUrl);

@@ -948,8 +948,8 @@ function KeyEditor({ close, folders, services, storages, done }: any) {
   );
 }
 const illustrations = [
-  { field: 'loginBackgroundUrl', label: '登录页插画' },
-  { field: 'overviewBackgroundUrl', label: '后台首页插画' },
+  { field: 'loginBackgroundUrl', enabled: 'loginBackgroundEnabled', label: '登录页插画' },
+  { field: 'overviewBackgroundUrl', enabled: 'overviewBackgroundEnabled', label: '后台首页插画' },
 ] as const;
 type BackgroundField = 'homeBackgroundUrl' | (typeof illustrations)[number]['field'];
 
@@ -993,7 +993,9 @@ function SiteSettings() {
                 description: draft.description,
                 logoUrl: (draft.logoUrl ?? '').trim(),
                 homeBackgroundUrl: (draft.homeBackgroundUrl ?? '').trim(),
+                loginBackgroundEnabled: draft.loginBackgroundEnabled !== false,
                 loginBackgroundUrl: (draft.loginBackgroundUrl ?? '').trim(),
+                overviewBackgroundEnabled: draft.overviewBackgroundEnabled !== false,
                 overviewBackgroundUrl: (draft.overviewBackgroundUrl ?? '').trim(),
                 originWhitelistEnabled: !!draft.originWhitelistEnabled,
                 allowedOrigins: draft.origins
@@ -1115,12 +1117,19 @@ function SiteSettings() {
           </h3>
           <p className="muted">从公开图库选图或填入 HTTP(S) 图片链接。登录页插画对所有访客可见。</p>
           <div className="illustration-options">
-            {illustrations.map(({ field, label }) => {
+            {illustrations.map(({ field, enabled, label }) => {
               const url = draft[field]?.trim() ?? '';
+              const visible = draft[enabled] !== false;
               return (
                 <div className="illustration-option" role="group" aria-label={label} key={field}>
                   <div className="illustration-heading">
-                    <label htmlFor={field}>{label}</label>
+                    <Check
+                      role="switch"
+                      label={label}
+                      aria-label={'显示' + label}
+                      checked={visible}
+                      onChange={(e) => setDraft({ ...draft, [enabled]: e.target.checked })}
+                    />
                     <button
                       className="settings-text-button"
                       type="button"
@@ -1131,14 +1140,23 @@ function SiteSettings() {
                       恢复默认
                     </button>
                   </div>
-                  <SiteIllustration
-                    key={url}
-                    url={/^https?:\/\//i.test(url) ? url : ''}
-                    preview={label}
-                  />
+                  <div className="illustration-preview">
+                    <SiteIllustration
+                      key={url}
+                      url={/^https?:\/\//i.test(url) ? url : ''}
+                      preview={label}
+                    />
+                    {!visible && (
+                      <span>
+                        <EyeOff size={16} />
+                        已隐藏，保留选图
+                      </span>
+                    )}
+                  </div>
                   <div className="illustration-source">
                     <input
                       id={field}
+                      aria-label={label + '地址'}
                       type="url"
                       maxLength={2048}
                       pattern="[Hh][Tt][Tt][Pp][Ss]?://.+"

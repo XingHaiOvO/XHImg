@@ -126,7 +126,9 @@ export function Overview() {
               新建文件夹
             </Button>
           </div>
-          <SiteIllustration key={data.overviewBackgroundUrl} url={data.overviewBackgroundUrl} />
+          {data.overviewBackgroundEnabled !== false && (
+            <SiteIllustration key={data.overviewBackgroundUrl} url={data.overviewBackgroundUrl} />
+          )}
         </div>
         <div className="metrics overview-metrics">
           <section className="metrics-item">

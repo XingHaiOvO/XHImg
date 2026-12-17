@@ -227,10 +227,18 @@ const bodies: Record<string, any> = {
         maxLength: 2048,
         description: '首页背景图片的 HTTP(S) 地址。空字符串恢复内置插画，省略时保留当前值。',
       },
+      loginBackgroundEnabled: {
+        type: 'boolean',
+        description: '显示登录页插画，默认开启。关闭后保留已选图片。',
+      },
       loginBackgroundUrl: {
         type: 'string',
         maxLength: 2048,
         description: '登录页插画的公开 HTTP(S) 地址。空字符串恢复内置插画，省略时保留当前值。',
+      },
+      overviewBackgroundEnabled: {
+        type: 'boolean',
+        description: '显示后台首页插画，默认开启。关闭后保留已选图片。',
       },
       overviewBackgroundUrl: {
         type: 'string',

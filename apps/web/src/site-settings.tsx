@@ -6,6 +6,7 @@ type SiteSettings = {
   description: string;
   logoUrl: string;
   homeBackgroundUrl: string;
+  loginBackgroundEnabled: boolean;
   loginBackgroundUrl: string;
 };
 

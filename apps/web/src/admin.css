@@ -327,7 +327,7 @@
   object-position: center 55%;
   z-index: -2;
 }
-.welcome::before {
+.welcome:has(.site-illustration)::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -348,6 +348,25 @@
   margin: 10px 0 20px;
   font-size: 32px;
   overflow-wrap: anywhere;
+}
+.welcome:not(:has(.site-illustration)) {
+  border-bottom: 1px solid var(--line);
+}
+@media (min-width: 901px) {
+  .welcome:not(:has(.site-illustration)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 20px;
+    padding-block: 24px;
+  }
+  .welcome:not(:has(.site-illustration)) h1 {
+    margin-bottom: 0;
+  }
+  .welcome:not(:has(.site-illustration)) .button-row {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    align-self: center;
+  }
 }
 .overview-hero .overview-metrics {
   margin: 0;
@@ -875,12 +894,16 @@
 .admin-service .service-toggle[aria-checked='true'] {
   color: var(--blue);
 }
-:is(.service-editor-footer, .folder-create-policy, .dialog-switches) .check input,
+:is(.service-editor-footer, .folder-create-policy, .dialog-switches, .illustration-heading)
+  .check
+  input,
 .settings-form :is(.processing-editor, .settings-group, .model-settings > section) > .check input {
   appearance: none;
   cursor: pointer;
 }
-:is(.service-editor-footer, .folder-create-policy, .dialog-switches) .check input,
+:is(.service-editor-footer, .folder-create-policy, .dialog-switches, .illustration-heading)
+  .check
+  input,
 .settings-form :is(.processing-editor, .settings-group, .model-settings > section) > .check input,
 .service-toggle i {
   display: block;
@@ -890,7 +913,9 @@
   border-radius: 10px;
   background: var(--muted);
 }
-:is(.service-editor-footer, .folder-create-policy, .dialog-switches) .check input:before,
+:is(.service-editor-footer, .folder-create-policy, .dialog-switches, .illustration-heading)
+  .check
+  input:before,
 .settings-form
   :is(.processing-editor, .settings-group, .model-settings > section)
   > .check
@@ -905,7 +930,9 @@
   border-radius: 50%;
   background: white;
 }
-:is(.service-editor-footer, .folder-create-policy, .dialog-switches) .check input:checked,
+:is(.service-editor-footer, .folder-create-policy, .dialog-switches, .illustration-heading)
+  .check
+  input:checked,
 .settings-form
   :is(.processing-editor, .settings-group, .model-settings > section)
   > .check
@@ -913,7 +940,9 @@
 .service-toggle[aria-checked='true'] i {
   background: var(--blue);
 }
-:is(.service-editor-footer, .folder-create-policy, .dialog-switches) .check input:checked:before,
+:is(.service-editor-footer, .folder-create-policy, .dialog-switches, .illustration-heading)
+  .check
+  input:checked:before,
 .settings-form
   :is(.processing-editor, .settings-group, .model-settings > section)
   > .check
