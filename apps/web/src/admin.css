@@ -1,5 +1,5 @@
 /* Management workspace and its portalled dialogs */
-:root:not([data-theme='dark']) body:has(.admin-shell) {
+:root:not([data-theme='dark']) body:has(.admin-shell, .auth-page) {
   --bg: #f5f7fb;
   --text: #172a49;
   --line: #dfe7f3;
@@ -9,7 +9,7 @@
   color: var(--text);
   background: var(--bg);
 }
-:root[data-theme='dark'] body:has(.admin-shell) {
+:root[data-theme='dark'] body:has(.admin-shell, .auth-page) {
   --bg: #101823;
   --surface: #192334;
   --line: #2b3a50;

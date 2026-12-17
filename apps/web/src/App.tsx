@@ -12,7 +12,16 @@ import {
 } from 'react-router-dom';
 import {
   Aperture,
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  CircleAlert,
+  Eye,
+  EyeOff,
   KeyRound,
+  LoaderCircle,
+  LockKeyhole,
+  UserRound,
   LogOut,
   Sun,
   Moon,
@@ -30,7 +39,7 @@ import {
   X,
 } from 'lucide-react';
 import { api, json, setCsrf, useData, useAction } from './api';
-import { ActionFeedback, Button, Field, Busy } from './components/ui';
+import { Button, Busy } from './components/ui';
 import { Home, Gallery, Docs } from './Public';
 import { Overview, Resources, Trash, FolderCreate } from './Resources';
 import { ChevronRight, PanelLeft, Plus } from 'lucide-react';
@@ -554,10 +563,104 @@ function AdminShell() {
     </Dialog.Root>
   );
 }
+const setupPasswordLength = 12;
+
+function AuthSecretInput({
+  secret,
+  ...props
+}: React.ComponentProps<'input'> & { secret: '密码' | '令牌' }) {
+  const [visible, setVisible] = useState(false);
+  const Icon = secret === '令牌' ? KeyRound : LockKeyhole;
+  return (
+    <div className="auth-input">
+      <Icon size={18} aria-hidden="true" />
+      <input
+        {...props}
+        type={visible ? 'text' : 'password'}
+        required
+        spellCheck={false}
+        autoCapitalize="none"
+      />
+      <button
+        type="button"
+        className="icon-button"
+        aria-label={(visible ? '隐藏' : '显示') + secret}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => setVisible(!visible)}
+      >
+        {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+      </button>
+    </div>
+  );
+}
+
+function SetupToken({ value, onChange }: { value: string; onChange: (token: string) => void }) {
+  const [help, setHelp] = useState(false);
+  return (
+    <div className="field setup-token">
+      <div className="setup-token-heading">
+        <label htmlFor="setup-token">一次性安装令牌</label>
+        <button
+          type="button"
+          aria-expanded={help}
+          aria-controls="token-help"
+          onClick={() => setHelp(!help)}
+        >
+          如何获取
+          <ChevronDown size={15} aria-hidden="true" />
+        </button>
+      </div>
+      <AuthSecretInput
+        secret="令牌"
+        id="setup-token"
+        placeholder="粘贴启动日志中的令牌"
+        value={value}
+        onChange={(event) => onChange(event.target.value.trim())}
+        autoComplete="off"
+        aria-describedby={help ? 'token-help' : undefined}
+      />
+      <div id="token-help" hidden={!help}>
+        <p>
+          在启动日志中找到以下内容，复制该行冒号后的令牌。
+          <code>XHImg installation token</code>
+        </p>
+        <p>
+          使用 Docker Compose 时，在项目目录运行以下命令查看日志。
+          <code>docker compose logs xhimg</code>
+        </p>
+        <p>服务重启后，请使用最新的令牌。</p>
+      </div>
+    </div>
+  );
+}
+
+function SetupPasswordHint({ length }: { length: number }) {
+  const remaining = setupPasswordLength - length;
+  return (
+    <small id="password-hint" data-ready={remaining <= 0 || undefined}>
+      <span aria-live="polite">
+        {remaining <= 0 ? (
+          <>
+            <Check size={15} aria-hidden="true" />
+            已满足长度要求
+          </>
+        ) : length ? (
+          `还需 ${remaining} 个字符`
+        ) : (
+          `至少 ${setupPasswordLength} 个字符`
+        )}
+      </span>
+      <span className="setup-length" aria-hidden="true">
+        <span style={{ transform: `scaleX(${Math.min(1, length / setupPasswordLength)})` }} />
+      </span>
+    </small>
+  );
+}
+
 function AuthPage({ setup = false }: { setup?: boolean }) {
   const state = useData('setup'),
     navigate = useNavigate(),
-    action = useAction(),
+    action = useAction({ inlineError: true }),
     [username, setUsername] = useState(''),
     [password, setPassword] = useState(''),
     [token, setToken] = useState('');
@@ -565,16 +668,15 @@ function AuthPage({ setup = false }: { setup?: boolean }) {
   if (!setup && state.data && !state.data.installed) return <Navigate to="/setup" replace />;
   if (setup && state.data?.installed) return <Navigate to="/login" replace />;
   return (
-    <div className="auth-page">
-      <Brand />
-      <section className="auth-card">
-        <span className="large-mark">
-          <Aperture size={36} />
-        </span>
-        <h1>{setup ? '从这里，开启你的图库。' : '欢迎回来。'}</h1>
-        <p className="muted">
-          {setup ? '创建唯一管理员，开始组织你的图片资源。' : '登录 XHImg，继续你的图片工作。'}
-        </p>
+    <main className="auth-page" data-setup={setup || undefined}>
+      <header className="auth-header">
+        <Brand />
+        <Theme />
+      </header>
+      {!setup && <div className="auth-landscape" aria-hidden="true" />}
+      <section className="auth-panel">
+        <h1>{setup ? '首次安装' : '欢迎回来'}</h1>
+        <p>{setup ? '创建唯一的管理员账号，完成后即可登录。' : '使用管理员账号登录图片工作台'}</p>
         <form
           onSubmit={async (e) => {
             e.preventDefault();
@@ -594,46 +696,64 @@ function AuthPage({ setup = false }: { setup?: boolean }) {
             if (ok) void state.reload();
           }}
         >
-          {setup && (
-            <Field label="一次性安装令牌" hint="在服务器启动日志中查看。">
+          {setup && <SetupToken value={token} onChange={setToken} />}
+          <div className="field">
+            <label htmlFor="auth-username">管理员用户名</label>
+            <div className="auth-input">
+              <UserRound size={18} aria-hidden="true" />
               <input
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
+                id="auth-username"
+                name="username"
+                placeholder={setup ? '设置用户名' : '请输入用户名'}
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
                 required
-                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                autoComplete="username"
+                maxLength={120}
               />
-            </Field>
-          )}
-          <Field label="管理员用户名">
-            <input
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              required
-              autoComplete="username"
-              maxLength={120}
-            />
-          </Field>
-          <Field label="密码" hint={setup ? '至少 12 个字符，请使用独立的安全密码。' : undefined}>
-            <input
-              type="password"
+            </div>
+          </div>
+          <div className="field">
+            <label htmlFor="auth-password">密码</label>
+            <AuthSecretInput
+              secret="密码"
+              id="auth-password"
+              name="password"
+              placeholder={setup ? '设置密码' : '请输入密码'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={setup ? 12 : 1}
+              minLength={setup ? setupPasswordLength : 1}
               maxLength={256}
               autoComplete={setup ? 'new-password' : 'current-password'}
+              aria-describedby={setup ? 'password-hint' : undefined}
             />
-          </Field>
-          <Button disabled={action.pending}>
-            {action.pending ? '正在处理…' : setup ? '创建管理员' : '登录工作台'}
+            {setup && <SetupPasswordHint length={password.length} />}
+          </div>
+          {action.error && (
+            <p className="auth-error" role="alert">
+              <CircleAlert size={16} aria-hidden="true" />
+              {action.error}
+            </p>
+          )}
+          <Button disabled={action.pending} aria-live="polite">
+            {action.pending && <LoaderCircle className="spin" size={18} aria-hidden="true" />}
+            {action.pending
+              ? setup
+                ? '正在创建…'
+                : '正在登录…'
+              : setup
+                ? '创建管理员'
+                : '登录工作台'}
           </Button>
-          <ActionFeedback action={action} />
         </form>
+        <Link className="auth-return" to="/">
+          <ArrowLeft size={16} aria-hidden="true" />
+          返回公共网站
+        </Link>
       </section>
-      <Link className="muted" to="/">
-        返回公共网站
-      </Link>
-    </div>
+    </main>
   );
 }
 export default function App() {
@@ -663,7 +783,7 @@ export default function App() {
         <Route path="docs" element={<Docs />} />
       </Route>
       <Route path="login" element={<AuthPage />} />
-      <Route path="setup" element={<AuthPage setup />} />
+      <Route path="setup" element={<AuthPage key="setup" setup />} />
       <Route path="admin" element={<AdminShell />}>
         <Route index element={<Overview />} />
         <Route path="services" element={<Services />} />

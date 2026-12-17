@@ -16,13 +16,24 @@ test('install, login, folder upload, public gallery, random service, private tra
   const browserErrors: string[] = [];
   page.on('pageerror', (e) => browserErrors.push(e.message));
   await page.goto('/setup');
-  await page
-    .getByLabel('一次性安装令牌')
-    .fill((await readFile('.cache/e2e-token.txt', 'utf8')).trim());
+  const help = page.getByRole('button', { name: '如何获取' });
+  await help.click();
+  await expect(page.getByText('XHImg installation token', { exact: true })).toBeVisible();
+  await help.click();
+  const token = page.getByLabel('一次性安装令牌');
+  await expect(token).toHaveAttribute('type', 'password');
+  await token.fill(' ' + (await readFile('.cache/e2e-token.txt', 'utf8')).trim() + ' ');
   await page.getByLabel('管理员用户名').fill('owner');
+  await page.getByLabel('密码', { exact: true }).fill('short');
+  await expect(page.getByText('还需 7 个字符')).toBeVisible();
   await page.getByLabel('密码', { exact: true }).fill('browser-test-password-123');
+  await expect(page.getByText('已满足长度要求')).toBeVisible();
+  await page.getByRole('button', { name: '显示密码' }).click();
+  await expect(page.getByLabel('密码', { exact: true })).toHaveAttribute('type', 'text');
   await page.getByRole('button', { name: '创建管理员', exact: true }).click();
   await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByLabel('密码', { exact: true })).toHaveAttribute('type', 'password');
+  await expect(page.getByLabel('密码', { exact: true })).toHaveValue('');
   await page.getByLabel('管理员用户名').fill('owner');
   await page.getByLabel('密码', { exact: true }).fill('browser-test-password-123');
   await page.getByRole('button', { name: '登录工作台' }).click();

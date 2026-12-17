@@ -219,7 +219,7 @@ export function NoticeProvider({ children }: { children: ReactNode }) {
   );
 }
 export const useNotice = () => useContext(NoticeContext);
-export function useAction() {
+export function useAction({ inlineError = false } = {}) {
   const notice = useNotice(),
     [pending, setPending] = useState(false),
     [error, setError] = useState(''),
@@ -238,7 +238,7 @@ export function useAction() {
         return true;
       } catch (e: any) {
         setError(e.message);
-        notice(e.message, true);
+        if (!inlineError) notice(e.message, true);
         return false;
       } finally {
         locked.current = false;
