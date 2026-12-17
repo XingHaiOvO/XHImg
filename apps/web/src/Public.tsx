@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   Shuffle,
   Copy,
+  ArrowDown,
   ArrowUpRight,
   Images,
   Search,
@@ -29,7 +30,7 @@ import {
   Play,
 } from 'lucide-react';
 import { api, useData, useNotice, copy, absolute } from './api';
-import { Select, Pagination, Button, Busy } from './components/ui';
+import { Select, Button, Busy } from './components/ui';
 import type { ImageInfo } from '../../../packages/shared/src/index';
 import { GalleryViewer } from './GalleryViewer';
 import { useThumbnailSource } from './image-links';
@@ -534,10 +535,55 @@ export function Home() {
   );
 }
 
+const GALLERY_PAGE_SIZE = 40;
+type GalleryPage = { items: ImageInfo[]; total: number };
+
+function useGalleryPages(query: string) {
+  const first = useData<GalleryPage>(`public/images?${query}&page=1`);
+  const [appended, setAppended] = useState<GalleryPage & { page: number }>();
+  const [appending, setAppending] = useState(false);
+  const [appendError, setAppendError] = useState('');
+  const currentPage = appended?.page ?? 1;
+  const data = first.data && (appended ?? first.data);
+
+  useEffect(() => {
+    setAppended(undefined);
+    setAppending(false);
+    setAppendError('');
+  }, [query]);
+
+  useEffect(() => {
+    if (!appending || !data) return;
+    const controller = new AbortController();
+    const next = currentPage + 1;
+    api<GalleryPage>(`public/images?${query}&page=${next}`, { signal: controller.signal })
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        // New uploads can move the last item of one page onto the next.
+        const seen = new Set(data.items.map((item) => item.id));
+        const added = result.items.filter((item) => !seen.has(item.id));
+        setAppended({ page: next, items: [...data.items, ...added], total: result.total });
+        setAppending(false);
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        setAppendError(error.message || '加载失败');
+        setAppending(false);
+      });
+    return () => controller.abort();
+  }, [appending, data, query, currentPage]);
+
+  function append() {
+    setAppendError('');
+    setAppending(true);
+  }
+  const hasMore = !!data?.items.length && currentPage * GALLERY_PAGE_SIZE < data.total;
+  return { ...first, data, hasMore, append, appending, appendError };
+}
+
 export function Gallery() {
   const [compact, setCompact] = useState(false);
   const marker = useActiveMarker();
-  const heading = useRef<HTMLHeadingElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const folders = useData<{ items: { id: string; name: string }[] }>('public/folders');
   const [params, setParams] = useSearchParams();
@@ -547,23 +593,25 @@ export function Gallery() {
   const filter = params.get('search') ?? '';
   const requestedSort = params.get('sort') ?? 'newest';
   const sort = ['newest', 'oldest', 'name'].includes(requestedSort) ? requestedSort : 'newest';
-  const requestedPage = Number(params.get('page') ?? 1);
-  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const [search, setSearch] = useState(filter);
   const [preview, setPreview] = useState<number>();
   const searchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
+    if (params.has('page')) {
+      const next = new URLSearchParams(params);
+      next.delete('page');
+      setParams(next, { replace: true });
+    }
     setSearch(params.get('search') ?? '');
     return () => clearTimeout(searchTimer.current);
-  }, [params]);
+  }, [params, setParams]);
   const updateParams = (changes: Record<string, string>) => {
     clearTimeout(searchTimer.current);
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
         for (const [key, value] of Object.entries(changes)) {
-          if (!value || (key === 'page' && value === '1') || (key === 'sort' && value === 'newest'))
-            next.delete(key);
+          if (!value || (key === 'sort' && value === 'newest')) next.delete(key);
           else next.set(key, value);
         }
         return next;
@@ -571,26 +619,25 @@ export function Gallery() {
       { replace: true },
     );
   };
-  const { data, error, loading, reload } = useData<{ items: ImageInfo[]; total: number }>(
-    `public/images?${new URLSearchParams({ folderId: folder, search: filter, sort, page: String(page), ...(mediaType ? { mediaType } : {}) })}`,
+  const query = new URLSearchParams({
+    folderId: folder,
+    search: filter,
+    sort,
+    ...(mediaType ? { mediaType } : {}),
+  });
+  const { data, error, loading, reload, hasMore, append, appending, appendError } = useGalleryPages(
+    query.toString(),
   );
   const filtered = !!(folder || filter || mediaType);
   function resetFilters() {
     setSearch('');
-    updateParams({ search: '', folderId: '', mediaType: '', sort: 'newest', page: '1' });
+    updateParams({ search: '', folderId: '', mediaType: '', sort: 'newest' });
     input.current?.focus();
-  }
-  function changePage(next: number) {
-    updateParams({ page: String(next) });
-    heading.current?.focus({ preventScroll: true });
-    window.scrollTo({ top: 0, behavior: 'instant' });
   }
   return (
     <main className="wrap inner gallery-page">
       <div className="heading">
-        <h1 ref={heading} tabIndex={-1}>
-          公开图库
-        </h1>
+        <h1>公开图库</h1>
         <span className="count" aria-live="polite">
           {data && `${data.total} 项资源`}
         </span>
@@ -640,17 +687,14 @@ export function Gallery() {
             value={search}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                updateParams({ search, page: '1' });
+                updateParams({ search });
               }
             }}
             onChange={(e) => {
               const value = e.target.value;
               setSearch(value);
               clearTimeout(searchTimer.current);
-              searchTimer.current = setTimeout(
-                () => updateParams({ search: value, page: '1' }),
-                300,
-              );
+              searchTimer.current = setTimeout(() => updateParams({ search: value }), 300);
             }}
           />
           {search && (
@@ -658,7 +702,7 @@ export function Gallery() {
               aria-label="清空搜索"
               onClick={() => {
                 setSearch('');
-                updateParams({ search: '', page: '1' });
+                updateParams({ search: '' });
                 input.current?.focus();
               }}
             >
@@ -672,7 +716,7 @@ export function Gallery() {
             aria-label="筛选文件夹"
             value={folder}
             onChange={(e) => {
-              updateParams({ folderId: e.target.value, search, page: '1' });
+              updateParams({ folderId: e.target.value, search });
             }}
           >
             <option value="">所有文件夹</option>
@@ -693,7 +737,7 @@ export function Gallery() {
           <Select
             aria-label="筛选媒体类型"
             value={mediaType}
-            onChange={(e) => updateParams({ mediaType: e.target.value, search, page: '1' })}
+            onChange={(e) => updateParams({ mediaType: e.target.value, search })}
           >
             <option value="">全部媒体</option>
             <option value="image">仅图片</option>
@@ -706,7 +750,7 @@ export function Gallery() {
             aria-label="图片排序"
             value={sort}
             onChange={(e) => {
-              updateParams({ sort: e.target.value, search, page: '1' });
+              updateParams({ sort: e.target.value, search });
             }}
           >
             <option value="newest">最新上传</option>
@@ -777,15 +821,7 @@ export function Gallery() {
         </div>
       ) : (
         <div className="empty" role="status">
-          {page > 1 ? (
-            <>
-              <Images size={34} />
-              <h3>这一页没有资源</h3>
-              <Button variant="secondary" onClick={() => changePage(1)}>
-                返回第一页
-              </Button>
-            </>
-          ) : filtered ? (
+          {filtered ? (
             <>
               <SearchX size={34} />
               <h3>没有找到匹配的资源</h3>
@@ -803,8 +839,20 @@ export function Gallery() {
           )}
         </div>
       )}
-      {data && data.total > 40 && data.items.length > 0 && (
-        <Pagination total={data.total} page={page} onChange={changePage} />
+      {hasMore && (
+        <div className="gallery-paging">
+          <Button
+            className="gallery-append"
+            variant="secondary"
+            onClick={append}
+            disabled={appending}
+            aria-busy={appending}
+          >
+            {appending ? <RefreshCw className="spin" size={16} /> : <ArrowDown size={16} />}
+            {appending ? '加载中…' : appendError ? '重试加载' : '加载更多'}
+          </Button>
+          {appendError && <span role="alert">{appendError}</span>}
+        </div>
       )}
       {preview !== undefined && data?.items[preview] && (
         <GalleryViewer
@@ -813,7 +861,7 @@ export function Gallery() {
           folders={folders.data?.items}
           close={() => {
             setPreview(undefined);
-            if (search !== filter) updateParams({ search, page: '1' });
+            if (search !== filter) updateParams({ search });
           }}
         />
       )}

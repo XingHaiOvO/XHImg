@@ -68,7 +68,9 @@ test('gallery layout preserves image order, search and filters on narrow screens
   );
 });
 
-test('gallery retries failed requests and brings the next page into view', async ({ page }) => {
+test('gallery retries from the start on legacy page links and only offers load more', async ({
+  page,
+}) => {
   let failed = false;
   const firstPage = Array.from({ length: 40 }, (_, id) => ({
     ...images[0],
@@ -81,15 +83,83 @@ test('gallery retries failed requests and brings the next page into view', async
       return route.fulfill({ status: 503, json: { error: { message: '请稍后重试' } } });
     }
     const next = new URL(route.request().url()).searchParams.get('page') === '2';
-    return route.fulfill({ json: { items: next ? [images[1]] : firstPage, total: 41 } });
+    return route.fulfill({
+      json: { items: next ? [{ ...images[1], id: '40' }] : firstPage, total: 41 },
+    });
   });
-  await page.goto('/gallery?sort=oldest');
+  await page.goto('/gallery?sort=oldest&page=2');
   await expect(page.getByRole('alert')).toContainText('请稍后重试');
   await page.getByRole('button', { name: '重新加载' }).click();
-  await page.getByRole('button', { name: '下一页' }).click();
-  await expect(page.getByRole('button', { name: '查看 海边' })).toBeInViewport();
-  await expect(page.getByRole('heading', { name: '公开图库' })).toBeFocused();
-  await expect(page).toHaveURL(/sort=oldest&page=2$/);
+  await expect(page.locator('.gallery-item')).toHaveCount(40);
+  await expect(page.getByRole('navigation', { name: '分页' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /上一页|下一页/ })).toHaveCount(0);
+  await page.getByRole('button', { name: '加载更多' }).click();
+  await expect(page.locator('.gallery-item')).toHaveCount(41);
+  await expect(page.getByRole('button', { name: '查看 海边' })).toBeVisible();
+  await expect(page).toHaveURL(/sort=oldest$/);
+});
+
+test('gallery appends in place, retries the same page and browses across page boundaries', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const items = Array.from({ length: 81 }, (_, i) => ({
+    ...images[0],
+    id: String(i),
+    name: '照片 ' + i,
+  }));
+  let attempts = 0;
+  await page.route('**/api/v1/public/images?*', (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const current = Number(query.get('page'));
+    if (current === 2 && ++attempts === 1)
+      return route.fulfill({ status: 503, json: { error: { message: '请稍后重试' } } });
+    const start = (current - 1) * 40;
+    return route.fulfill({ json: { items: items.slice(start, start + 40), total: items.length } });
+  });
+  await page.goto('/gallery?sort=oldest');
+  const more = page.getByRole('button', { name: '加载更多' });
+  const tiles = page.locator('.gallery-item');
+  await expect(tiles).toHaveCount(40);
+  await more.click();
+  await expect(page.getByRole('alert')).toContainText('请稍后重试');
+  await expect(tiles).toHaveCount(40);
+  const y = await page.evaluate(() => window.scrollY);
+  await page.getByRole('button', { name: '重试加载' }).click();
+  await expect(tiles).toHaveCount(80);
+  expect(await page.evaluate(() => window.scrollY)).toBe(y);
+  await page.getByRole('button', { name: '查看 照片 39', exact: true }).click();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('dialog')).toHaveAccessibleName('照片 40');
+  await page.keyboard.press('Escape');
+  await more.click();
+  await expect(tiles).toHaveCount(81);
+  await expect(more).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: '分页' })).toHaveCount(0);
+  await expect(page).toHaveURL(/sort=oldest$/);
+});
+
+test('gallery keeps filters on append and clears appended results when filters change', async ({
+  page,
+}) => {
+  const first = Array.from({ length: 40 }, (_, i) => ({ ...images[0], id: String(i) }));
+  await page.route('**/api/v1/public/images?*', (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (query.get('sort') !== 'oldest' || query.get('mediaType') !== 'image')
+      return route.fulfill({ json: { items: images, total: 3 } });
+    const next = [first[39], { ...images[1], id: '40' }];
+    return route.fulfill({ json: { items: query.get('page') === '2' ? next : first, total: 42 } });
+  });
+  await page.goto('/gallery?mediaType=image&sort=oldest');
+  const tiles = page.locator('.gallery-item');
+  await page.getByRole('button', { name: '加载更多' }).click();
+  await expect(tiles).toHaveCount(41);
+  await page.getByRole('button', { name: '紧凑网格' }).click();
+  await expect(tiles).toHaveCount(41);
+  await page.getByRole('combobox', { name: '图片排序' }).selectOption('name');
+  await expect(tiles).toHaveCount(3);
+  await expect(page.getByRole('button', { name: '加载更多' })).toHaveCount(0);
 });
 
 test('mobile header follows scroll and keeps theme and navigation keyboard accessible', async ({
