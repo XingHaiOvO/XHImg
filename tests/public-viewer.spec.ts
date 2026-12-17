@@ -17,6 +17,81 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
+test('gallery layout preserves image order, search and filters on narrow screens', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const items = [
+    { ...images[0], width: 800, height: 1000 },
+    { ...images[1], width: 1200, height: 800 },
+  ];
+  await page.route('**/api/v1/public/folders', (route) =>
+    route.fulfill({ json: { items: [{ id: 'nature', name: '自然风景与城市街景' }] } }),
+  );
+  await page.route('**/api/v1/public/images?*', (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const matches = query.get('search') ? [] : items;
+    return route.fulfill({ json: { items: matches, total: matches.length } });
+  });
+  await page.goto('/gallery?folderId=nature&mediaType=image&sort=oldest');
+  const portrait = page.getByRole('button', { name: '查看 山间' });
+  const landscape = page.getByRole('button', { name: '查看 海边' });
+  await expect(portrait).toBeVisible();
+  expect((await portrait.boundingBox())!.width).toBeLessThan(
+    (await landscape.boundingBox())!.width,
+  );
+  await page.getByRole('button', { name: '紧凑网格' }).click();
+  expect((await portrait.boundingBox())!.width).toBeCloseTo(
+    (await landscape.boundingBox())!.width,
+    0,
+  );
+  await portrait.click();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('dialog')).toHaveAccessibleName('海边');
+  await page.keyboard.press('Escape');
+  await expect(portrait).toBeFocused();
+  const search = page.getByRole('searchbox');
+  await search.fill('不存在');
+  await search.press('Enter');
+  await expect(page.getByText('没有找到匹配的资源')).toBeVisible();
+  await page.getByRole('button', { name: '清空搜索' }).click();
+  await expect(search).toBeFocused();
+  await expect(portrait).toBeVisible();
+  await expect(page).toHaveURL(/folderId=nature&mediaType=image&sort=oldest$/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: '清除筛选' }).click();
+  await expect(page).toHaveURL(/\/gallery$/);
+  await expect(page.getByRole('button', { name: '紧凑网格' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+});
+
+test('gallery retries failed requests and brings the next page into view', async ({ page }) => {
+  let failed = false;
+  const firstPage = Array.from({ length: 40 }, (_, id) => ({
+    ...images[0],
+    id: String(id),
+    name: '风景 ' + id,
+  }));
+  await page.route('**/api/v1/public/images?*', (route) => {
+    if (!failed) {
+      failed = true;
+      return route.fulfill({ status: 503, json: { error: { message: '请稍后重试' } } });
+    }
+    const next = new URL(route.request().url()).searchParams.get('page') === '2';
+    return route.fulfill({ json: { items: next ? [images[1]] : firstPage, total: 41 } });
+  });
+  await page.goto('/gallery?sort=oldest');
+  await expect(page.getByRole('alert')).toContainText('请稍后重试');
+  await page.getByRole('button', { name: '重新加载' }).click();
+  await page.getByRole('button', { name: '下一页' }).click();
+  await expect(page.getByRole('button', { name: '查看 海边' })).toBeInViewport();
+  await expect(page.getByRole('heading', { name: '公开图库' })).toBeFocused();
+  await expect(page).toHaveURL(/sort=oldest&page=2$/);
+});
+
 test('mobile header follows scroll and keeps theme and navigation keyboard accessible', async ({
   page,
 }) => {

@@ -12,6 +12,14 @@ import {
   Check,
   Maximize2,
   ImageOff,
+  FolderOpen,
+  GalleryHorizontal,
+  Grid3X3,
+  ListFilter,
+  ArrowDownWideNarrow,
+  RotateCcw,
+  SearchX,
+  X,
   Pause,
   Play,
 } from 'lucide-react';
@@ -125,11 +133,22 @@ export function Thumbnail({
           <Play size={11} fill="currentColor" strokeWidth={0} /> 视频
         </span>
       )}
+      {previewHint && image.format === 'gif' && (
+        <span className="thumbnail-video-badge" aria-hidden="true">
+          GIF
+        </span>
+      )}
       {previewHint && !thumbnail.unavailable && (
         <span className="thumbnail-preview-hint" aria-hidden="true">
-          <span>{image.name}</span>
-          <span>
-            {video ? '播放视频' : '查看大图'}
+          <span className="gallery-caption">
+            <strong>{image.name}</strong>
+            <small>
+              {image.format?.toUpperCase()}
+              {image.width && image.height ? ` · ${image.width} × ${image.height}` : ''}
+            </small>
+          </span>
+          <span className="gallery-open">
+            <span>{video ? '播放视频' : '查看大图'}</span>
             <Maximize2 size={16} />
           </span>
         </span>
@@ -511,6 +530,10 @@ export function Home() {
 }
 
 export function Gallery() {
+  const [compact, setCompact] = useState(false);
+  const marker = useActiveMarker();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const folders = useData<{ items: { id: string; name: string }[] }>('public/folders');
   const [params, setParams] = useSearchParams();
   const folder = params.get('folderId') ?? '';
@@ -543,25 +566,78 @@ export function Gallery() {
       { replace: true },
     );
   };
-  const { data, error, loading } = useData<{ items: ImageInfo[]; total: number }>(
+  const { data, error, loading, reload } = useData<{ items: ImageInfo[]; total: number }>(
     `public/images?${new URLSearchParams({ folderId: folder, search: filter, sort, page: String(page), ...(mediaType ? { mediaType } : {}) })}`,
   );
+  const filtered = !!(folder || filter || mediaType);
+  function resetFilters() {
+    setSearch('');
+    updateParams({ search: '', folderId: '', mediaType: '', sort: 'newest', page: '1' });
+    input.current?.focus();
+  }
+  function changePage(next: number) {
+    updateParams({ page: String(next) });
+    heading.current?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
   return (
     <main className="wrap inner gallery-page">
       <div className="heading">
-        <h1>公开图库</h1>
+        <h1 ref={heading} tabIndex={-1}>
+          公开图库
+        </h1>
         <span className="count" aria-live="polite">
-          {data?.total ?? 0} 项资源
+          {data && `${data.total} 项资源`}
         </span>
+        <div className="gallery-actions">
+          {(filtered || search || sort !== 'newest') && (
+            <button
+              className="gallery-reset"
+              aria-label="清除筛选"
+              title="清除筛选"
+              onClick={resetFilters}
+            >
+              <RotateCcw size={15} />
+              <span>清除筛选</span>
+            </button>
+          )}
+          <div className="segmented" role="group" aria-label="图库布局">
+            <button
+              ref={!compact ? marker : undefined}
+              aria-label="自适应布局"
+              title="自适应布局"
+              aria-pressed={!compact}
+              onClick={() => setCompact(false)}
+            >
+              <GalleryHorizontal size={18} />
+            </button>
+            <button
+              ref={compact ? marker : undefined}
+              aria-label="紧凑网格"
+              title="紧凑网格"
+              aria-pressed={compact}
+              onClick={() => setCompact(true)}
+            >
+              <Grid3X3 size={18} />
+            </button>
+          </div>
+        </div>
       </div>
-      <div className="filters">
-        <label className="gallery-search">
-          <Search size={17} />
+      <div className="filters" role="search" aria-label="筛选图库">
+        <div className="gallery-search">
+          <Search size={18} aria-hidden="true" />
           <input
+            ref={input}
             type="search"
             aria-label="搜索图片名称或标签"
-            placeholder="搜索图片名称或标签"
+            placeholder="搜索名称或标签"
+            maxLength={120}
             value={search}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                updateParams({ search, page: '1' });
+              }
+            }}
             onChange={(e) => {
               const value = e.target.value;
               setSearch(value);
@@ -572,64 +648,109 @@ export function Gallery() {
               );
             }}
           />
-        </label>
-        <Select
-          aria-label="筛选文件夹"
-          value={folder}
-          onChange={(e) => {
-            updateParams({ folderId: e.target.value, search, page: '1' });
-          }}
-        >
-          <option value="">所有文件夹</option>
-          {folders.data?.items.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.name}
-            </option>
-          ))}
-        </Select>
-        <Select
-          aria-label="筛选媒体类型"
-          value={mediaType}
-          onChange={(e) => updateParams({ mediaType: e.target.value, search, page: '1' })}
-        >
-          <option value="">图片和视频</option>
-          <option value="image">仅图片</option>
-          <option value="video">仅视频</option>
-        </Select>
-        <Select
-          aria-label="图片排序"
-          value={sort}
-          onChange={(e) => {
-            updateParams({ sort: e.target.value, search, page: '1' });
-          }}
-        >
-          <option value="newest">最新上传</option>
-          <option value="oldest">最早上传</option>
-          <option value="name">按名称</option>
-        </Select>
-        {(folder || search || filter || mediaType) && (
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setSearch('');
-              updateParams({ search: '', folderId: '', mediaType: '', sort: 'newest', page: '1' });
+          {search && (
+            <button
+              aria-label="清空搜索"
+              onClick={() => {
+                setSearch('');
+                updateParams({ search: '', page: '1' });
+                input.current?.focus();
+              }}
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
+        <div className="gallery-select" data-filtered={!!folder}>
+          <FolderOpen size={17} aria-hidden="true" />
+          <Select
+            aria-label="筛选文件夹"
+            value={folder}
+            onChange={(e) => {
+              updateParams({ folderId: e.target.value, search, page: '1' });
             }}
           >
-            清除筛选
-          </Button>
-        )}
+            <option value="">所有文件夹</option>
+            {folder && !folders.data?.items.some((f) => f.id === folder) && (
+              <option value={folder} disabled>
+                {folders.loading ? '加载中…' : '文件夹不可用'}
+              </option>
+            )}
+            {folders.data?.items.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className="gallery-select" data-filtered={!!mediaType}>
+          <ListFilter size={17} aria-hidden="true" />
+          <Select
+            aria-label="筛选媒体类型"
+            value={mediaType}
+            onChange={(e) => updateParams({ mediaType: e.target.value, search, page: '1' })}
+          >
+            <option value="">全部媒体</option>
+            <option value="image">仅图片</option>
+            <option value="video">仅视频</option>
+          </Select>
+        </div>
+        <div className="gallery-select" data-filtered={sort !== 'newest'}>
+          <ArrowDownWideNarrow size={17} aria-hidden="true" />
+          <Select
+            aria-label="图片排序"
+            value={sort}
+            onChange={(e) => {
+              updateParams({ sort: e.target.value, search, page: '1' });
+            }}
+          >
+            <option value="newest">最新上传</option>
+            <option value="oldest">最早上传</option>
+            <option value="name">按名称</option>
+          </Select>
+        </div>
       </div>
+      {folders.error && (
+        <div className="gallery-warning" role="alert">
+          文件夹加载失败<button onClick={folders.reload}>重新加载</button>
+        </div>
+      )}
       {loading ? (
-        <Busy />
+        <div
+          className="gallery-grid gallery-skeleton"
+          data-compact={compact}
+          role="status"
+          aria-label="正在加载图库"
+        >
+          {Array.from({ length: compact ? 8 : 6 }, (_, i) => (
+            <div key={i} />
+          ))}
+        </div>
       ) : error ? (
-        <p role="alert">{error}</p>
+        <div className="empty" role="alert">
+          <ImageOff size={34} />
+          <h3>图库加载失败</h3>
+          <p>{error}</p>
+          <Button variant="secondary" onClick={reload}>
+            <RefreshCw size={15} />
+            重新加载
+          </Button>
+        </div>
       ) : data?.items.length ? (
-        <div className="gallery-grid">
+        <div className="gallery-grid" data-compact={compact}>
           {data.items.map((image, index) => (
             <article
               key={image.id}
               className="gallery-item"
-              style={{ animationDelay: `${Math.min(index, 6) * 30}ms` }}
+              style={
+                {
+                  '--ratio':
+                    image.width && image.height
+                      ? Math.max(0.65, Math.min(2.4, image.width / image.height))
+                      : 1.5,
+                  animationDelay: `${Math.min(index, 6) * 30}ms`,
+                } as React.CSSProperties
+              }
             >
               <Thumbnail
                 image={image}
@@ -650,18 +771,35 @@ export function Gallery() {
           ))}
         </div>
       ) : (
-        <div className="empty">
-          <Images size={36} />
-          <h3>还没有符合条件的资源</h3>
-          <p>换个文件夹，或稍后再来看看。</p>
+        <div className="empty" role="status">
+          {page > 1 ? (
+            <>
+              <Images size={34} />
+              <h3>这一页没有资源</h3>
+              <Button variant="secondary" onClick={() => changePage(1)}>
+                返回第一页
+              </Button>
+            </>
+          ) : filtered ? (
+            <>
+              <SearchX size={34} />
+              <h3>没有找到匹配的资源</h3>
+              <p>试试其他关键词，或调整文件夹和媒体类型。</p>
+              <Button variant="secondary" onClick={resetFilters}>
+                查看全部资源
+              </Button>
+            </>
+          ) : (
+            <>
+              <Images size={34} />
+              <h3>暂无公开资源</h3>
+              <p>公开的图片和视频会显示在这里。</p>
+            </>
+          )}
         </div>
       )}
-      {(data?.total ?? 0) > 40 && (
-        <Pagination
-          total={data?.total ?? 0}
-          page={page}
-          onChange={(next) => updateParams({ page: String(next) })}
-        />
+      {data && data.total > 40 && data.items.length > 0 && (
+        <Pagination total={data.total} page={page} onChange={changePage} />
       )}
       {preview !== undefined && data?.items[preview] && (
         <GalleryViewer
