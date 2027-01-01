@@ -14,6 +14,10 @@ concurrency:
 jobs:
   publish:
     if: ${{ !github.event.deleted }}
+    # Serialize registry writes across main and release tags without dropping queued releases.
+    concurrency:
+      group: ghcr-publish-and-cleanup
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -104,6 +108,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish multi-platform image
+        id: build
         if: steps.current.outputs.publish == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -115,3 +120,14 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ steps.image.outputs.revision }}
             org.opencontainers.image.version=${{ steps.image.outputs.version }}
+
+      - name: Clean up unreferenced GHCR versions
+        if: steps.build.outcome == 'success'
+        timeout-minutes: 10
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER_TYPE: ${{ github.event.repository.owner.type }}
+          PUBLISHED_TAG: ${{ steps.image.outputs.version }}
+          PUBLISHED_DIGEST: ${{ steps.build.outputs.digest }}
+        run: node .github/scripts/cleanup-ghcr.mjs

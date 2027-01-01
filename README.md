@@ -70,6 +70,8 @@ docker compose logs xhimg
 
 镜像支持 Linux AMD64 和 ARM64，可匿名拉取。`latest` 对应主分支构建，`vX.Y.Z` 对应同名 Git 标签。
 
+每次成功发布后，工作流会自动清理 GHCR 中未被引用的无标签版本。所有带标签的镜像（包括 `latest` 和各版本号）及其引用的架构镜像和构建证明都会保留。如需固定部署版本，请使用版本标签，旧 `latest` 的摘要可能在下次发布后被清理。
+
 ```sh
 docker pull ghcr.io/xinghaiovo/xhimg:latest
 docker buildx imagetools inspect ghcr.io/xinghaiovo/xhimg:latest
