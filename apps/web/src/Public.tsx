@@ -6,7 +6,6 @@ import {
   ArrowDown,
   ArrowUpRight,
   Images,
-  Search,
   RefreshCw,
   Code2,
   BookOpen,
@@ -25,12 +24,11 @@ import {
   ArrowDownWideNarrow,
   RotateCcw,
   SearchX,
-  X,
   Pause,
   Play,
 } from 'lucide-react';
 import { api, useData, useNotice, copy, absolute } from './api';
-import { Select, Button, Busy } from './components/ui';
+import { SearchInput, Select, Button, Busy } from './components/ui';
 import type { ImageInfo } from '../../../packages/shared/src/index';
 import { GalleryViewer } from './GalleryViewer';
 import { useThumbnailSource } from './image-links';
@@ -585,6 +583,8 @@ export function Gallery() {
   const [compact, setCompact] = useState(false);
   const marker = useActiveMarker();
   const input = useRef<HTMLInputElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const keyboardAppend = useRef<number | null>(null);
   const folders = useData<{ items: { id: string; name: string }[] }>('public/folders');
   const [params, setParams] = useSearchParams();
   const folder = params.get('folderId') ?? '';
@@ -628,6 +628,16 @@ export function Gallery() {
   const { data, error, loading, reload, hasMore, append, appending, appendError } = useGalleryPages(
     query.toString(),
   );
+  useLayoutEffect(() => {
+    if (appending || keyboardAppend.current === null) return;
+    const firstNew = grid.current?.children[keyboardAppend.current];
+    keyboardAppend.current = null;
+    if (
+      document.activeElement === document.body ||
+      document.activeElement?.matches('.gallery-append')
+    )
+      firstNew?.querySelector('button')?.focus({ preventScroll: true });
+  }, [appending]);
   const filtered = !!(folder || filter || mediaType);
   function resetFilters() {
     setSearch('');
@@ -676,40 +686,25 @@ export function Gallery() {
         </div>
       </div>
       <div className="filters" role="search" aria-label="筛选图库">
-        <div className="gallery-search">
-          <Search size={18} aria-hidden="true" />
-          <input
-            ref={input}
-            type="search"
-            aria-label="搜索图片名称或标签"
-            placeholder="搜索名称或标签"
-            maxLength={120}
-            value={search}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                updateParams({ search });
-              }
-            }}
-            onChange={(e) => {
-              const value = e.target.value;
-              setSearch(value);
-              clearTimeout(searchTimer.current);
-              searchTimer.current = setTimeout(() => updateParams({ search: value }), 300);
-            }}
-          />
-          {search && (
-            <button
-              aria-label="清空搜索"
-              onClick={() => {
-                setSearch('');
-                updateParams({ search: '' });
-                input.current?.focus();
-              }}
-            >
-              <X size={16} />
-            </button>
-          )}
-        </div>
+        <SearchInput
+          className="gallery-search"
+          inputRef={input}
+          aria-label="搜索图片名称或标签"
+          placeholder="搜索名称或标签"
+          maxLength={120}
+          value={search}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              updateParams({ search });
+            }
+          }}
+          onValueChange={(value) => {
+            setSearch(value);
+            clearTimeout(searchTimer.current);
+            if (!value) updateParams({ search: '' });
+            else searchTimer.current = setTimeout(() => updateParams({ search: value }), 300);
+          }}
+        />
         <div className="gallery-select" data-filtered={!!folder}>
           <FolderOpen size={17} aria-hidden="true" />
           <Select
@@ -786,7 +781,7 @@ export function Gallery() {
           </Button>
         </div>
       ) : data?.items.length ? (
-        <div className="gallery-grid" data-compact={compact}>
+        <div className="gallery-grid" data-compact={compact} ref={grid}>
           {data.items.map((image, index) => (
             <article
               key={image.id}
@@ -844,8 +839,12 @@ export function Gallery() {
           <Button
             className="gallery-append"
             variant="secondary"
-            onClick={append}
-            disabled={appending}
+            onClick={(event) => {
+              if (appending) return;
+              if (event.detail === 0 && data) keyboardAppend.current = data.items.length;
+              append();
+            }}
+            aria-disabled={appending || undefined}
             aria-busy={appending}
           >
             {appending ? <RefreshCw className="spin" size={16} /> : <ArrowDown size={16} />}

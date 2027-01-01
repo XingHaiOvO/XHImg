@@ -68,7 +68,31 @@ export function Brand() {
     </Link>
   );
 }
+function navigateMenu(event: React.KeyboardEvent<HTMLElement>) {
+  if (
+    event.altKey ||
+    event.metaKey ||
+    event.ctrlKey ||
+    !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)
+  )
+    return;
+  const items = Array.from(
+    event.currentTarget.querySelectorAll<HTMLElement>('a[href],button:enabled'),
+  );
+  const index = items.indexOf(document.activeElement as HTMLElement);
+  if (index < 0) return;
+  event.preventDefault();
+  const next =
+    event.key === 'Home'
+      ? 0
+      : event.key === 'End'
+        ? items.length - 1
+        : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+  items[next].focus();
+}
+
 function Theme({ menu }: { menu?: { open: boolean; toggle: () => void } }) {
+  const trigger = useRef<HTMLButtonElement>(null);
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') ?? 'system');
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)');
@@ -90,15 +114,29 @@ function Theme({ menu }: { menu?: { open: boolean; toggle: () => void } }) {
     return (
       <>
         <button
+          ref={trigger}
           className="icon theme-toggle"
           aria-label={`主题：${selected.label}`}
           aria-expanded={menu.open}
           aria-controls="themes"
           onClick={menu.toggle}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault();
+              if (!menu.open) menu.toggle();
+              else document.querySelector<HTMLElement>('#themes [aria-pressed="true"]')?.focus();
+            }
+          }}
         >
           <selected.icon key={theme} size={21} />
         </button>
-        <div id="themes" hidden={!menu.open}>
+        <div
+          id="themes"
+          hidden={!menu.open}
+          role="group"
+          aria-label="选择主题"
+          onKeyDown={navigateMenu}
+        >
           {options.map(({ value, label, icon: Icon }) => (
             <button
               key={value}
@@ -106,10 +144,12 @@ function Theme({ menu }: { menu?: { open: boolean; toggle: () => void } }) {
               onClick={() => {
                 setTheme(value);
                 menu.toggle();
+                trigger.current?.focus({ preventScroll: true });
               }}
             >
               <Icon size={18} />
               {label}
+              {value === theme && <Check size={15} aria-hidden="true" />}
             </button>
           ))}
         </div>
@@ -177,13 +217,18 @@ function PublicShell() {
   }, []);
   useEffect(() => {
     if (!menu) return;
-    if (menu === 'nav') nav.current?.querySelector<HTMLElement>('.active')?.focus();
+    const popup = menu === 'nav' ? nav.current : header.current?.querySelector('#themes');
+    const trigger = header.current?.querySelector<HTMLElement>('[aria-expanded="true"]');
+    popup
+      ?.querySelector<HTMLElement>('.active, [aria-pressed="true"]')
+      ?.focus({ preventScroll: true });
     const outside = (event: Event) => {
-      if (!header.current?.contains(event.target as Node)) setMenu(undefined);
+      const target = event.target as Node;
+      if (!popup?.contains(target) && !trigger?.contains(target)) setMenu(undefined);
     };
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
-      header.current?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus();
+      trigger?.focus({ preventScroll: true });
       setMenu(undefined);
     };
     document.addEventListener('pointerdown', outside);
@@ -209,7 +254,13 @@ function PublicShell() {
       >
         <div className="wrap mast">
           <Brand />
-          <nav ref={nav} id="nav" className={menu === 'nav' ? 'visible' : ''} aria-label="网站导航">
+          <nav
+            ref={nav}
+            id="nav"
+            className={menu === 'nav' ? 'visible' : ''}
+            aria-label="网站导航"
+            onKeyDown={menu === 'nav' ? navigateMenu : undefined}
+          >
             <NavLink to="/" end>
               首页
             </NavLink>
@@ -432,27 +483,7 @@ function AdminShell() {
           <ChevronUp size={14} className="account-chevron" aria-hidden="true" />
         </button>
         {menuOpen && (surface === 'mobile' ? open : !open) && (
-          <div
-            className="account-menu"
-            role="menu"
-            onKeyDown={(event) => {
-              if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
-              event.preventDefault();
-              const items = Array.from(
-                event.currentTarget.querySelectorAll<HTMLElement>(
-                  '[role="menuitem"]:not(:disabled)',
-                ),
-              );
-              const index = items.indexOf(document.activeElement as HTMLElement);
-              const next =
-                event.key === 'Home'
-                  ? 0
-                  : event.key === 'End'
-                    ? items.length - 1
-                    : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
-              items[next]?.focus();
-            }}
-          >
+          <div className="account-menu" role="menu" onKeyDown={navigateMenu}>
             <Link
               role="menuitem"
               to="/admin/settings?tab=security"
@@ -659,6 +690,9 @@ function SetupPasswordHint({ length }: { length: number }) {
 
 function AuthPage({ setup = false }: { setup?: boolean }) {
   const site = useSiteSettings();
+  const [capsLock, setCapsLock] = useState(false);
+  const checkCapsLock = (event: React.KeyboardEvent<HTMLInputElement>) =>
+    setCapsLock(event.getModifierState('CapsLock'));
   const state = useData('setup'),
     navigate = useNavigate(),
     action = useAction({ inlineError: true }),
@@ -683,6 +717,7 @@ function AuthPage({ setup = false }: { setup?: boolean }) {
         <h1>{setup ? '首次安装' : '欢迎回来'}</h1>
         <p>{setup ? '创建唯一的管理员账号，完成后即可登录。' : '使用管理员账号登录图片工作台'}</p>
         <form
+          onChange={action.clearError}
           onSubmit={async (e) => {
             e.preventDefault();
             const ok = await action.run(
@@ -721,9 +756,15 @@ function AuthPage({ setup = false }: { setup?: boolean }) {
             </div>
           </div>
           <div className="field">
-            <label htmlFor="auth-password">密码</label>
+            <div className="auth-password-label">
+              <label htmlFor="auth-password">密码</label>
+              {capsLock && <small role="status">大写锁定已开启</small>}
+            </div>
             <AuthSecretInput
               secret="密码"
+              onKeyDown={checkCapsLock}
+              onKeyUp={checkCapsLock}
+              onBlur={() => setCapsLock(false)}
               id="auth-password"
               name="password"
               placeholder={setup ? '设置密码' : '请输入密码'}

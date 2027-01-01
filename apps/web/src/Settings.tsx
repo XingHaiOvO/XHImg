@@ -32,6 +32,7 @@ import {
 import { api, json, useData, useAction, useNotice, bytes, copy } from './api';
 import {
   Select,
+  SearchInput,
   QueryFeedback,
   useConfirm,
   ActionFeedback,
@@ -1316,12 +1317,11 @@ function SiteImagePicker({
     <div className={logo ? 'settings-gallery logo-gallery' : 'settings-gallery'}>
       <div className="settings-gallery-filters">
         <Field label="搜索图片名称或标签">
-          <input
-            type="search"
+          <SearchInput
             placeholder="输入图片名称或标签"
             maxLength={120}
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onValueChange={setSearch}
           />
         </Field>
         <Field label="筛选文件夹">

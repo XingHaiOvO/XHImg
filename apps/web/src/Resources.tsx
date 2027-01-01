@@ -15,7 +15,6 @@ import {
   ChevronDown,
   ArrowUp,
   Code2,
-  Search,
   Settings2,
   ShieldCheck,
   FolderOpen,
@@ -35,6 +34,7 @@ import {
 import { api, json, useData, useAction, useNotice, bytes, copy, absolute } from './api';
 import {
   Select,
+  SearchInput,
   Pagination,
   QueryFeedback,
   useConfirm,
@@ -618,15 +618,13 @@ export function Resources() {
                 </div>
               )}
               <div className="toolbar">
-                <div className="folder-search">
-                  <Search size={16} aria-hidden="true" />
-                  <input
-                    aria-label="搜索当前图片"
-                    placeholder="搜索图片名称或标签"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </div>
+                <SearchInput
+                  type="text"
+                  aria-label="搜索当前图片"
+                  placeholder="搜索图片名称或标签"
+                  value={search}
+                  onValueChange={setSearch}
+                />
                 <Select
                   aria-label="筛选媒体类型"
                   value={mediaType}
@@ -1863,20 +1861,16 @@ export function Trash() {
               {data?.totalSize != null && <small>回收站共占用 {bytes(data.totalSize)}</small>}
             </div>
           </div>
-          <label className="folder-search">
-            <Search size={16} />
-            <input
-              type="search"
-              disabled={busy}
-              aria-label="搜索回收站"
-              placeholder="搜索资源名称或标签"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-            />
-          </label>
+          <SearchInput
+            disabled={busy}
+            aria-label="搜索回收站"
+            placeholder="搜索资源名称或标签"
+            value={search}
+            onValueChange={(value) => {
+              setSearch(value);
+              setPage(1);
+            }}
+          />
           <Select
             disabled={busy}
             aria-label="按原文件夹筛选"

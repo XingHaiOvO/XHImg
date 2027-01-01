@@ -18,6 +18,7 @@ import {
 import { api, json, useData, useAction, useNotice, copy, absolute } from './api';
 import {
   Select,
+  SearchInput,
   QueryFeedback,
   useConfirm,
   ActionFeedback,
@@ -151,12 +152,11 @@ export function Services() {
             </button>
           ))}
         </div>
-        <input
-          type="search"
+        <SearchInput
           aria-label="搜索服务名称或路径"
           placeholder="搜索服务名称或路径"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onValueChange={setSearch}
         />
       </div>
       <QueryFeedback query={services} backgroundOnly />

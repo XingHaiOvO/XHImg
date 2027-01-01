@@ -78,6 +78,7 @@ button:disabled {
 }
 button:focus-visible,
 a:focus-visible,
+summary:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
@@ -143,6 +144,50 @@ input[type='checkbox'] {
 textarea {
   min-height: 90px;
   resize: vertical;
+}
+.check:has(input:enabled),
+input[type='checkbox']:enabled,
+input[type='radio']:enabled,
+summary {
+  cursor: pointer;
+}
+:where(.field, .toolbar, .folder-search, .modal-body)
+  :is(input:not([type='checkbox'], [type='file'], [type='radio']), textarea) {
+  transition:
+    border-color var(--motion-control),
+    box-shadow var(--motion-control);
+}
+@media (hover: hover) {
+  :where(.field, .toolbar, .folder-search, .modal-body)
+    :is(input:not([type='checkbox'], [type='file'], [type='radio']), textarea):enabled:hover:not(
+      :focus
+    ) {
+    border-color: color-mix(in srgb, var(--blue) 40%, var(--line));
+  }
+}
+:where(.field, .toolbar, .folder-search, .modal-body)
+  :is(input:not([type='checkbox'], [type='file'], [type='radio']), textarea):focus {
+  border-color: var(--blue);
+  outline: 2px solid transparent;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 15%, transparent);
+}
+.search-control input::-webkit-search-cancel-button {
+  display: none;
+}
+.search-clear {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-sm);
+  color: var(--muted);
+  transition:
+    background-color var(--motion-control),
+    color var(--motion-control);
+}
+.search-control .search-clear:is(:hover, :focus-visible) {
+  color: var(--blue);
+  background: var(--blue-soft);
 }
 /* Shared single-choice controls, including fields in portalled dialogs. */
 select {
@@ -393,19 +438,19 @@ form > .button {
     transform var(--motion-control) var(--ease);
 }
 @media (hover: hover) and (pointer: fine) {
-  .button.primary:hover {
+  .button.primary:hover:where(:not(:disabled, [aria-disabled='true'])) {
     filter: brightness(1.08);
   }
-  .button.secondary:hover {
+  .button.secondary:hover:where(:not(:disabled, [aria-disabled='true'])) {
     background: var(--hover);
   }
-  .button.ghost:hover {
+  .button.ghost:hover:where(:not(:disabled, [aria-disabled='true'])) {
     background: var(--blue-soft);
   }
-  .button.destructive:hover {
+  .button.destructive:hover:where(:not(:disabled, [aria-disabled='true'])) {
     background: #b4233210;
   }
-  .icon-button:hover {
+  .icon-button:hover:where(:not(:disabled, [aria-disabled='true'])) {
     background: var(--hover);
     color: var(--text);
   }
@@ -1638,7 +1683,7 @@ html[data-theme='dark'] .service-stats .service-failures strong {
   min-height: 36px;
   min-width: 36px;
 }
-.modal-close:hover {
+.modal-close:enabled:hover {
   background: var(--hover);
 }
 .thumbnail-video-badge {
@@ -1846,6 +1891,15 @@ html[data-theme='dark'] .service-stats .service-failures strong {
 .auth-panel .field label {
   font-size: 14px;
   margin-bottom: 9px;
+}
+.auth-password-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-weight: 550;
+}
+.auth-password-label small {
+  color: var(--muted);
 }
 .auth-panel .field small {
   font-size: 12px;
@@ -2550,8 +2604,12 @@ summary {
 .modal-body {
   overflow-y: auto;
   overscroll-behavior: contain;
+  scroll-padding-block: 16px;
   min-height: 0;
   padding: 22px 28px 28px;
+}
+.modal-body:has(form > .button-row:last-of-type) {
+  scroll-padding-bottom: 88px;
 }
 .modal-body form {
   margin-top: 0;
@@ -2609,20 +2667,36 @@ summary {
   max-width: min(460px, calc(100vw - 32px));
   max-height: 50dvh;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  margin: -6px;
+}
+body:has(.back-to-top:not([hidden])) .notice-stack {
+  bottom: calc(82px + env(safe-area-inset-bottom));
 }
 .notice-stack .notice {
   position: static;
   transform: none;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   width: 100%;
   max-width: none;
   cursor: default;
-  padding: 12px 14px;
+  padding: 8px 8px 8px 16px;
   overflow-wrap: anywhere;
   box-shadow: 0 3px 10px #00000014;
   animation: notice-in 0.18s var(--ease);
+}
+.notice-stack .notice > svg {
+  flex: none;
+  color: #078164;
+}
+[data-theme='dark'] .notice-stack .notice > svg {
+  color: #59d6b6;
+}
+.notice-stack .notice.error > svg {
+  color: var(--danger);
 }
 .notice-stack .notice[data-closing='true'] {
   pointer-events: none;

@@ -6,7 +6,6 @@ import {
   Cpu,
   Folder,
   ListChecks,
-  Search,
   X,
   ChevronDown,
   ChevronUp,
@@ -14,7 +13,15 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { api, json, useData, useAction, useNotice } from './api';
-import { Select, Pagination, QueryFeedback, ActionFeedback, Button, Busy } from './components/ui';
+import {
+  SearchInput,
+  Select,
+  Pagination,
+  QueryFeedback,
+  ActionFeedback,
+  Button,
+  Busy,
+} from './components/ui';
 import type { ImageInfo } from '../../../packages/shared/src/index';
 import { Thumbnail } from './Public';
 import { GalleryViewer, type ViewerSelection } from './GalleryViewer';
@@ -118,21 +125,17 @@ export function ManualClassification({
           >
             <FolderOptions folders={folders} />
           </Select>
-          <label className="folder-search">
-            <Search size={16} />
-            <input
-              aria-label="搜索已有图片"
-              type="search"
-              value={search}
-              disabled={action.pending}
-              maxLength={120}
-              placeholder="搜索图片名称或标签"
-              onChange={(e) => {
-                setSearch(e.target.value);
-                reset();
-              }}
-            />
-          </label>
+          <SearchInput
+            aria-label="搜索已有图片"
+            value={search}
+            disabled={action.pending}
+            maxLength={120}
+            placeholder="搜索图片名称或标签"
+            onValueChange={(value) => {
+              setSearch(value);
+              reset();
+            }}
+          />
         </div>
         <div className="manual-totals">
           <span>

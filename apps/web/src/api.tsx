@@ -8,7 +8,7 @@ import {
   useRef,
   type ReactNode,
 } from 'react';
-import { X } from 'lucide-react';
+import { CircleAlert, CircleCheck, X } from 'lucide-react';
 import { animateEntrance } from './motion';
 let csrf = '';
 export const csrfToken = () => csrf;
@@ -152,11 +152,19 @@ function NoticeItem({
 }) {
   const element = useRef<HTMLDivElement>(null);
   const [closing, setClosing] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const remaining = useRef(notice.error ? 8000 : 4000);
+  const Icon = notice.error ? CircleAlert : CircleCheck;
   useEffect(() => {
-    if (closing) return;
-    const timer = setTimeout(() => setClosing(true), notice.error ? 8000 : 4000);
-    return () => clearTimeout(timer);
-  }, [closing, notice.error]);
+    if (closing || hovered || focused) return;
+    const start = performance.now();
+    const timer = setTimeout(() => setClosing(true), remaining.current);
+    return () => {
+      clearTimeout(timer);
+      remaining.current -= performance.now() - start;
+    };
+  }, [closing, hovered, focused]);
   useLayoutEffect(() => {
     if (!closing || !element.current) return;
     const animation = animateEntrance(element.current, [{ opacity: 1 }, { opacity: 0 }], 140);
@@ -176,8 +184,13 @@ function NoticeItem({
       className={'notice ' + (notice.error ? 'error' : '')}
       data-closing={closing || undefined}
       inert={closing}
+      onPointerEnter={(event) => setHovered(event.pointerType === 'mouse')}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
       role={closing ? undefined : notice.error ? 'alert' : latest ? 'status' : undefined}
     >
+      <Icon size={19} aria-hidden="true" />
       <span>{notice.text}</span>
       <button className="icon-button" aria-label="关闭提示" onClick={() => setClosing(true)}>
         <X size={16} />
@@ -227,6 +240,7 @@ export function useAction({ inlineError = false } = {}) {
   return {
     pending,
     error,
+    clearError: () => setError(''),
     run: async (fn: () => Promise<unknown>, success = '已保存') => {
       if (locked.current) return false;
       locked.current = true;

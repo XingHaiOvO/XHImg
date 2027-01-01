@@ -254,7 +254,12 @@ test('picker filters, retries and ignores a superseded search', async ({ page })
   await slowFinished.promise;
   await expect(results.getByRole('button', { name: /^选择图片：/ })).toHaveCount(1);
   await expect(results.getByRole('button', { name: '选择图片：存档封面.png' })).toBeVisible();
+  await search.press('Escape');
+  await expect(search).toHaveValue('');
+  await expect(search).toBeFocused();
+  await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
   await backgroundPicker(page).click();
   await expect(search).toHaveValue('');
   await expect(folder).toHaveValue('');

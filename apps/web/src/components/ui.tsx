@@ -4,7 +4,7 @@ import { Slot } from '@radix-ui/react-slot';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import { X, LoaderCircle } from 'lucide-react';
+import { X, LoaderCircle, Search } from 'lucide-react';
 export const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs));
 const variants = cva('button', {
   variants: {
@@ -25,6 +25,62 @@ export const Button = React.forwardRef<
   const Comp = asChild ? Slot : 'button';
   return <Comp className={cn(variants({ variant }), className)} ref={ref} {...props} />;
 });
+export function SearchInput({
+  value,
+  onValueChange,
+  onKeyDown,
+  inputRef,
+  className = 'folder-search',
+  ...props
+}: Omit<React.ComponentPropsWithoutRef<'input'>, 'onChange' | 'value'> & {
+  value: string;
+  onValueChange: (value: string) => void;
+  inputRef?: React.RefObject<HTMLInputElement | null>;
+}) {
+  const local = React.useRef<HTMLInputElement>(null);
+  const input = inputRef ?? local;
+  const [draft, setDraft] = React.useState<string>();
+  function clear() {
+    setDraft(undefined);
+    onValueChange('');
+    input.current?.focus({ preventScroll: true });
+  }
+  return (
+    <div className={cn('search-control', className)}>
+      <Search size={16} aria-hidden="true" />
+      <input
+        type="search"
+        enterKeyHint="search"
+        {...props}
+        ref={input}
+        value={draft ?? value}
+        onCompositionStart={(event) => setDraft(event.currentTarget.value)}
+        onCompositionEnd={(event) => {
+          setDraft(undefined);
+          onValueChange(event.currentTarget.value);
+        }}
+        onChange={(event) => {
+          if ((event.nativeEvent as InputEvent).isComposing) setDraft(event.target.value);
+          else onValueChange(event.target.value);
+        }}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === 'Escape' && value) {
+            event.preventDefault();
+            event.stopPropagation();
+            clear();
+          } else onKeyDown?.(event);
+        }}
+      />
+      {value && !props.disabled && (
+        <button type="button" className="search-clear" aria-label="清空搜索" onClick={clear}>
+          <X size={16} />
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function Select({ children, onKeyDown, ...props }: React.ComponentProps<'select'>) {
   function handleKeyDown(event: React.KeyboardEvent<HTMLSelectElement>) {
     onKeyDown?.(event);
@@ -117,9 +173,12 @@ export function Modal({
   const opener = React.useRef<HTMLElement | null>(null);
   React.useEffect(() => {
     if (!open) return;
-    // Let the native picker consume Escape before Radix's document listener closes the dialog.
+    // Let the IME or native picker consume Escape before Radix closes the dialog.
     const handlePickerEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && event.target instanceof HTMLOptionElement) {
+      if (
+        event.key === 'Escape' &&
+        (event.isComposing || event.target instanceof HTMLOptionElement)
+      ) {
         event.stopPropagation();
       }
     };
@@ -138,6 +197,16 @@ export function Modal({
         <DialogPrimitive.Content
           className="modal-content"
           aria-busy={busy}
+          onEscapeKeyDown={(event) => {
+            // Radix handles Escape on document capture, before the input can clear its query.
+            const target = event.target;
+            if (
+              target instanceof HTMLInputElement &&
+              target.matches('.search-control input') &&
+              target.value
+            )
+              event.preventDefault();
+          }}
           onOpenAutoFocus={(event) => {
             opener.current =
               document.activeElement instanceof HTMLElement ? document.activeElement : null;

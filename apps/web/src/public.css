@@ -76,11 +76,11 @@
   justify-content: center;
 }
 .public-site a:hover,
-.public-site button:hover,
+.public-site button:hover:where(:enabled:not([aria-disabled='true'])),
 .public-site .active {
   color: var(--blue);
 }
-.public-site button:active,
+.public-site button:active:where(:enabled:not([aria-disabled='true'])),
 .public-site .btn:active {
   transform: scale(0.98);
 }
@@ -157,9 +157,6 @@
   padding: 0;
   height: 100%;
   min-width: 0;
-}
-.gallery-search input::-webkit-search-cancel-button {
-  display: none;
 }
 .public-site .tile:focus-visible {
   outline-offset: -4px;
@@ -272,6 +269,22 @@
   justify-content: flex-start;
   border-radius: 8px;
 }
+.public-site #themes .lucide-check {
+  margin-left: auto;
+}
+.public-site #themes button:focus-visible {
+  outline-offset: -2px;
+}
+@media (pointer: coarse) {
+  .public-site .header-actions .icon,
+  .public-site .code-tools .icon {
+    width: 40px;
+    height: 40px;
+  }
+  .public-site #themes button {
+    min-height: 44px;
+  }
+}
 .public-site .admin-link,
 .public-site .refresh-all {
   border: 1px solid var(--line);
@@ -283,7 +296,7 @@
   font-weight: 500;
 }
 .public-site .admin-link:hover,
-.public-site .refresh-all:hover {
+.public-site .refresh-all:enabled:hover {
   border-color: currentColor;
 }
 .public-site .nav-toggle {
@@ -420,7 +433,7 @@
   color: var(--sub);
   box-shadow: 0 2px 4px #18245104;
 }
-.public-site .refresh-all:hover {
+.public-site .refresh-all:enabled:hover {
   color: var(--blue);
 }
 .public-site .refresh-all svg,
@@ -736,9 +749,15 @@
 }
 .gallery-search > svg {
   flex: none;
+  width: 18px;
+  height: 18px;
 }
 .gallery-search:has(button) {
   padding-right: 5px;
+}
+.gallery-search .search-clear {
+  flex: none;
+  outline-offset: -2px;
 }
 .gallery-search:focus-within {
   border-color: var(--blue);
@@ -824,7 +843,10 @@
   border-color: transparent;
   min-width: 152px;
 }
-.gallery-paging .gallery-append:enabled:hover {
+.gallery-paging .gallery-append[aria-busy='true'] {
+  cursor: progress;
+}
+.gallery-paging .gallery-append:not([aria-busy='true']):hover {
   border-color: currentColor;
 }
 .gallery-paging [role='alert'] {
