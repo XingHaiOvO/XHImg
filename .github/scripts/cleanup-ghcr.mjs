@@ -25,8 +25,8 @@ function tags(version) {
   return labels;
 }
 
-export function cleanup(env, run = execFileSync) {
-  const { GITHUB_REPOSITORY, OWNER_TYPE, PUBLISHED_TAG, PUBLISHED_DIGEST } = env;
+export function registry(env, run = execFileSync) {
+  const { GITHUB_REPOSITORY, OWNER_TYPE } = env;
   const repository = GITHUB_REPOSITORY.toLowerCase();
   const [owner, name] = repository.split('/');
   if (!['User', 'Organization'].includes(OWNER_TYPE)) throw new Error('Unknown package owner');
@@ -34,11 +34,21 @@ export function cleanup(env, run = execFileSync) {
   const path = `/${scope}/${owner}/packages/container/${name}/versions`;
   const read = (cmd, ...args) => JSON.parse(run(cmd, args, { maxBuffer: 32 * 1024 * 1024 }));
   const list = () => read('gh', 'api', '--paginate', '--slurp', path + '?per_page=100').flat();
+  return { repository, path, read, list, listTags: () => list().flatMap(tags) };
+}
+
+export function cleanup(env, run = execFileSync) {
+  const { PUBLISHED_TAG, PUBLISHED_DIGEST, UPDATE_LATEST } = env;
+  const { repository, path, read, list } = registry(env, run);
   const versions = list();
   const tagged = versions.filter((v) => tags(v).length);
+  const published = tagged.find((v) => v.name === PUBLISHED_DIGEST);
+  const latest = tagged.find((v) => tags(v).includes('latest'));
   if (
-    !tagged.some((v) => tags(v).includes('latest')) ||
-    !tagged.some((v) => v.name === PUBLISHED_DIGEST && tags(v).includes(PUBLISHED_TAG))
+    !published ||
+    !latest ||
+    (UPDATE_LATEST !== 'false' && latest !== published) ||
+    !tags(published).includes(PUBLISHED_TAG)
   ) {
     throw new Error('GHCR has not confirmed latest and the published tag. Skipping cleanup.');
   }

@@ -7,8 +7,9 @@ const version = (id, ...tags) => ({ id, name: digest(id), metadata: { container:
 const env = {
   GITHUB_REPOSITORY: 'XingHaiOvO/XHImg',
   OWNER_TYPE: 'User',
-  PUBLISHED_TAG: 'latest',
+  PUBLISHED_TAG: 'v1.1.0',
   PUBLISHED_DIGEST: digest(1),
+  UPDATE_LATEST: 'true',
 };
 const path = '/users/xinghaiovo/packages/container/xhimg/versions';
 const image = 'application/vnd.oci.image.manifest.v1+json';
@@ -19,7 +20,7 @@ const index = (...ids) => ({
 
 function registry() {
   const pages = [
-    [version(1, 'latest'), version(2), version(3), version(4), version(5)],
+    [version(1, 'v1.1.0', 'latest'), version(2), version(3), version(4), version(5)],
     [version(6, 'v1.0.0'), version(7), version(8), version(9)],
   ];
   const manifests = new Map([
@@ -46,8 +47,25 @@ function registry() {
 
 test('retains all tagged indexes, shared platforms and attestations across pages', () => {
   const { run, deleted } = registry();
-  cleanup({ ...env, PUBLISHED_TAG: 'v1.0.0', PUBLISHED_DIGEST: digest(6) }, run);
+  cleanup(env, run);
   assert.deepEqual(deleted, [path + '/9']);
+});
+
+test('protects latest and a separately published older release', () => {
+  const { run, deleted } = registry();
+  cleanup(
+    { ...env, PUBLISHED_TAG: 'v1.0.0', PUBLISHED_DIGEST: digest(6), UPDATE_LATEST: 'false' },
+    run,
+  );
+  assert.deepEqual(deleted, [path + '/9']);
+});
+
+test('skips cleanup when latest still points to the previous release', () => {
+  const { run, pages, deleted } = registry();
+  pages[0][0] = version(1, 'v1.1.0');
+  pages[1][0] = version(6, 'v1.0.0', 'latest');
+  assert.throws(() => cleanup(env, run), /not confirmed/);
+  assert.deepEqual(deleted, []);
 });
 
 test('aborts before deleting if the pushed digest is not yet visible', () => {

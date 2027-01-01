@@ -2,22 +2,17 @@ name: Publish Docker image
 
 on:
   push:
-    branches:
-      - main
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
 
+# Serialize releases so updates to latest and cleanup cannot overlap.
 concurrency:
-  group: docker-publish-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
+  group: ghcr-publish-and-cleanup
+  queue: max
 
 jobs:
   publish:
     if: ${{ !github.event.deleted }}
-    # Serialize registry writes across main and release tags without dropping queued releases.
-    concurrency:
-      group: ghcr-publish-and-cleanup
-      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -31,17 +26,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Resolve image metadata
-        id: image
-        run: |
-          case "$GITHUB_REF" in
-            refs/heads/main) version=latest ;;
-            refs/tags/*) version="${GITHUB_REF#refs/tags/}" ;;
-          esac
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "reference=ghcr.io/${GITHUB_REPOSITORY,,}:$version" >> "$GITHUB_OUTPUT"
-          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Set up ARM64 emulation
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
@@ -84,42 +68,34 @@ jobs:
             trap - EXIT
           done
 
-      - name: Confirm publication ref
-        id: current
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REVISION: ${{ steps.image.outputs.revision }}
-        run: |
-          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
-            head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
-            if [[ "$head" != "$REVISION" ]]; then
-              echo "::notice::Skipping latest because main has moved to $head"
-              exit 0
-            fi
-          fi
-          echo "publish=true" >> "$GITHUB_OUTPUT"
-
       - name: Sign in to GitHub Container Registry
-        if: steps.current.outputs.publish == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Select release tags
+        id: image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER_TYPE: ${{ github.event.repository.owner.type }}
+        run: |
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          node .github/scripts/release-tags.mjs >> "$GITHUB_OUTPUT"
+
       - name: Publish multi-platform image
         id: build
-        if: steps.current.outputs.publish == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ${{ steps.image.outputs.reference }}
+          tags: ${{ steps.image.outputs.tags }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ steps.image.outputs.revision }}
-            org.opencontainers.image.version=${{ steps.image.outputs.version }}
+            org.opencontainers.image.version=${{ github.ref_name }}
 
       - name: Clean up unreferenced GHCR versions
         if: steps.build.outcome == 'success'
@@ -128,6 +104,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           OWNER_TYPE: ${{ github.event.repository.owner.type }}
-          PUBLISHED_TAG: ${{ steps.image.outputs.version }}
+          PUBLISHED_TAG: ${{ github.ref_name }}
           PUBLISHED_DIGEST: ${{ steps.build.outputs.digest }}
+          UPDATE_LATEST: ${{ steps.image.outputs.update_latest }}
         run: node .github/scripts/cleanup-ghcr.mjs
