@@ -258,6 +258,8 @@ tests/           # Playwright 端到端测试
 docs/            # API、运维、设计与验证记录
 ```
 
+更新版本时只需修改根目录 `package.json` 的 `version`。在根目录运行 `pnpm dev`、`pnpm build` 或 `pnpm start` 时，会自动同步到 `apps/web/package.json` 和 `apps/server/package.json`。也可以运行 `pnpm sync:version` 单独同步。
+
 ### 检查命令
 
 ```sh

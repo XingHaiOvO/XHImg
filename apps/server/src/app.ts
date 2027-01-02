@@ -4,10 +4,10 @@ import cors from '@fastify/cors';
 import multipart from '@fastify/multipart';
 import staticFiles from '@fastify/static';
 import swagger from '@fastify/swagger';
-import { readFileSync } from 'node:fs'; // read version
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ZodError } from 'zod';
+import serverPackage from '../package.json' with { type: 'json' };
 import { Store } from './db.js';
 import { Context, type Config } from './context.js';
 import { HttpError, fail, token, hash } from './security.js';
@@ -209,12 +209,9 @@ export async function createApp(config: Config) {
   registerP1(app, ctx);
   registerMigrations(app, ctx);
   await registerResumable(app, ctx);
-  const pkgPath = new URL('../package.json', import.meta.url);
-  const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8')) as { version: string};
-  const APP_VERSION = pkg.version;
   app.get('/health', async () => {
     db.one('SELECT 1');
-    return { status: 'ok', version: APP_VERSION };
+    return { status: 'ok', version: serverPackage.version };
   });
   app.get('/api/v1/openapi.json', async () => documentedApi(app));
   const webRoot = config.webRoot ?? resolve(import.meta.dirname, '../../web/dist');

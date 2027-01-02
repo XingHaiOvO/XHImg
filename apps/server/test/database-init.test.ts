@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
+import serverPackage from '../package.json' with { type: 'json' };
 import { createApp } from '../src/app.js';
 import { Store } from '../src/db.js';
 
@@ -13,7 +14,9 @@ test('an empty database initializes once and the installed site survives a resta
   let runtime: Awaited<ReturnType<typeof createApp>> | undefined;
   try {
     runtime = await createApp(config);
-    assert.equal((await runtime.app.inject('/health')).statusCode, 200);
+    const health = await runtime.app.inject('/health');
+    assert.equal(health.statusCode, 200);
+    assert.deepEqual(health.json(), { status: 'ok', version: serverPackage.version });
     const credentials = { username: 'owner', password: 'test-password-12345' };
     assert.ok(runtime.setupToken);
     const installed = await runtime.app.inject({

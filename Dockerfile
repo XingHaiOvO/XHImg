@@ -10,6 +10,7 @@ COPY apps/server/package.json apps/server/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY packages/shared/package.json packages/shared/package.json
 RUN pnpm install --frozen-lockfile
+COPY scripts/sync-version.mjs scripts/
 COPY apps apps
 COPY packages packages
 RUN pnpm build
